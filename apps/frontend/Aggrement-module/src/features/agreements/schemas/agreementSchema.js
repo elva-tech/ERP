@@ -46,8 +46,9 @@ export const STATUS_FILTER_OPTIONS = [
  * @param {Object} values
  * @returns {Record<string, string>} Map of field name to error message
  */
-export function validateNewAgreementForm(values) {
+export function validateNewAgreementForm(values, options = {}) {
   const errors = {};
+  const scopeLabel = options.renewFromId ? "Reason for renewal" : "Scope of Work";
 
   // 1. Agreement Title
   if (isBlank(values.title)) {
@@ -84,11 +85,11 @@ export function validateNewAgreementForm(values) {
     errors.endDate = "End Date cannot precede the Start Date.";
   }
 
-  // 6. Scope of Work
+  // 6. Scope of Work / renewal reason
   if (isBlank(values.scopeOfWork)) {
-    errors.scopeOfWork = "Scope of Work description is required.";
+    errors.scopeOfWork = `${scopeLabel} is required.`;
   } else if (values.scopeOfWork.trim().length < 5) {
-    errors.scopeOfWork = "Scope of Work must be at least 5 characters.";
+    errors.scopeOfWork = `${scopeLabel} must be at least 5 characters.`;
   }
 
   // 7. Agreement Value

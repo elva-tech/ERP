@@ -3,6 +3,11 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "exports": {
+    ".": "./src/main.jsx",
+    "./integration": "./src/integration/AgreementStoreEmbed.jsx",
+    "./procurement-integration": "./src/config/procurementIntegration.js"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

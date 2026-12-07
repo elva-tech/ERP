@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { createAgreement } from "../services/agreementService.js";
 import { validateNewAgreementForm } from "../schemas/agreementSchema.js";
 import { createIdempotencyKey } from "../../../lib/apiClient.js";
+import { filesToAttachmentPayload } from "../../../lib/fileAttachments.js";
 
 export const INITIAL_AGREEMENT_FORM = {
   title: "",
@@ -15,7 +16,7 @@ export const INITIAL_AGREEMENT_FORM = {
   termsAndConditions: "",
 };
 
-export function useAgreementForm({ onSuccess }) {
+export function useAgreementForm({ onSuccess, renewFromId = "", attachmentFiles = [] }) {
   const [values, setValues] = useState(INITIAL_AGREEMENT_FORM);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -43,10 +44,18 @@ export function useAgreementForm({ onSuccess }) {
       if (e) e.preventDefault();
 
       // 1. Client Schema Validation
-      const fieldValidationErrors = validateNewAgreementForm(values);
+      const fieldValidationErrors = validateNewAgreementForm(values, { renewFromId });
       if (Object.keys(fieldValidationErrors).length > 0) {
         setErrors(fieldValidationErrors);
         setFormError("Please resolve the validation errors before submitting.");
+        return false;
+      }
+      if (attachmentFiles.length === 0) {
+        setErrors((prev) => ({
+          ...prev,
+          attachments: "At least one supporting document is required.",
+        }));
+        setFormError("Please attach at least one document.");
         return false;
       }
 
@@ -54,9 +63,11 @@ export function useAgreementForm({ onSuccess }) {
       setFormError(null);
 
       try {
-        const created = await createAgreement(values, {
-          idempotencyKey: idempotencyKeyRef.current,
-        });
+        const attachments = await filesToAttachmentPayload(attachmentFiles);
+        const created = await createAgreement(
+          { ...values, renewFromId: renewFromId || undefined, attachments },
+          { idempotencyKey: idempotencyKeyRef.current },
+        );
 
         // Generate fresh key for future submissions
         idempotencyKeyRef.current = createIdempotencyKey();
@@ -77,7 +88,7 @@ export function useAgreementForm({ onSuccess }) {
         setIsSubmitting(false);
       }
     },
-    [values, onSuccess]
+    [values, onSuccess, renewFromId, attachmentFiles]
   );
 
   const resetForm = useCallback(() => {

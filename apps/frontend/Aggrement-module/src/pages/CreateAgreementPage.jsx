@@ -8,19 +8,23 @@ import {
   TextAreaField,
 } from "../components/ui/FormFields.jsx";
 import { useAgreementForm } from "../features/agreements/hooks/useAgreementForm.js";
+import { getAgreement } from "../features/agreements/services/agreementService.js";
+import { FileAttachmentsField } from "../components/ui/FileAttachmentsField.jsx";
 import { listSubcontractorOptions } from "../features/agreements/services/subcontractorLookupService.js";
 import { listProjectOptions } from "../features/agreements/services/projectLookupService.js";
 import { listPaymentSchedules } from "../features/agreements/services/agreementService.js";
 import { useSession } from "../features/auth/sessionContext.js";
 import { MOCK_TENANT_CHANGED_EVENT } from "../mock-api/mockStorage.js";
 
-export function CreateAgreementPage({ onNavigateToList }) {
+export function CreateAgreementPage({ onNavigateToList, renewFromId = "" }) {
   const { session } = useSession();
   const companyName = session?.tenant?.name || "SB Patil Group";
   const [subcontractorOptions, setSubcontractorOptions] = useState([]);
   const [projectOptions, setProjectOptions] = useState([]);
   const [paymentScheduleOptions, setPaymentScheduleOptions] = useState([]);
   const [isLoadingLookups, setIsLoadingLookups] = useState(true);
+  const [attachmentFiles, setAttachmentFiles] = useState([]);
+  const isRenewal = Boolean(renewFromId);
 
   const {
     values,
@@ -31,6 +35,8 @@ export function CreateAgreementPage({ onNavigateToList }) {
     handleSubmit,
     resetForm,
   } = useAgreementForm({
+    renewFromId,
+    attachmentFiles,
     onSuccess: () => {
       onNavigateToList();
     },
@@ -71,6 +77,32 @@ export function CreateAgreementPage({ onNavigateToList }) {
     };
   }, [resetForm]);
 
+  useEffect(() => {
+    if (!renewFromId) return;
+    let mounted = true;
+    async function prefill() {
+      try {
+        const source = await getAgreement(renewFromId);
+        if (!mounted || !source) return;
+        handleChange("title", `${source.title || ""} (Renewal)`);
+        handleChange("subcontractorId", source.subcontractor?.id || "");
+        handleChange("projectId", source.projectId || "");
+        handleChange("startDate", source.endDate || "");
+        handleChange("endDate", "");
+        handleChange("agreementValue", String(source.agreementValue || ""));
+        handleChange("paymentSchedule", source.paymentSchedule || "");
+        handleChange("termsAndConditions", source.termsAndConditions || "");
+        handleChange("scopeOfWork", "");
+      } catch {
+        // ignore prefill errors
+      }
+    }
+    prefill();
+    return () => {
+      mounted = false;
+    };
+  }, [renewFromId, handleChange]);
+
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       {/* Header */}
@@ -85,7 +117,7 @@ export function CreateAgreementPage({ onNavigateToList }) {
             <span>Back to Agreements</span>
           </button>
           <h2 className="text-[20px] font-bold text-ink sm:text-[22px]">
-            Create Agreement
+            {isRenewal ? "Renew Agreement" : "Create Agreement"}
           </h2>
           <p className="text-[12px] text-muted">
             Create a new agreement record for review and approval across {companyName}
@@ -203,10 +235,14 @@ export function CreateAgreementPage({ onNavigateToList }) {
             <TextAreaField
               id="page-scope"
               name="scopeOfWork"
-              label="Scope of Work"
+              label={isRenewal ? "Reason for Renewal" : "Scope of Work"}
               value={values.scopeOfWork}
               onChange={(val) => handleChange("scopeOfWork", val)}
-              placeholder="Enter deliverables, milestones, and technical parameters..."
+              placeholder={
+                isRenewal
+                  ? "Describe why this agreement is being renewed and what changed..."
+                  : "Enter deliverables, milestones, and technical parameters..."
+              }
               rows={4}
               required
               error={errors.scopeOfWork}
@@ -220,6 +256,22 @@ export function CreateAgreementPage({ onNavigateToList }) {
               placeholder="Contractual conditions, dispute resolution, defect liabilities..."
               rows={4}
               error={errors.termsAndConditions}
+            />
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
+          <h3 className="border-b border-line/70 pb-2 text-[13px] font-bold uppercase tracking-wider text-muted">
+            Supporting Documents
+          </h3>
+          <div className="mt-4">
+            <FileAttachmentsField
+              id="agreement-attachments"
+              label={isRenewal ? "Renewal documents (required)" : "Agreement attachments (required)"}
+              files={attachmentFiles}
+              onChange={setAttachmentFiles}
+              required
+              error={errors.attachments}
             />
           </div>
         </div>
@@ -247,7 +299,7 @@ export function CreateAgreementPage({ onNavigateToList }) {
             ) : (
               <>
                 <Send size={15} aria-hidden="true" />
-                <span>Submit for Approval</span>
+                <span>Create Draft</span>
               </>
             )}
           </button>

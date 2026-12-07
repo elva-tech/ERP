@@ -9,6 +9,13 @@ export function AgreementRegisterTable({
   error = null,
   onRetry,
   onViewAgreement,
+  onRenew,
+  onMarkCompleted,
+  onTerminate,
+  onCancel,
+  onApprove,
+  onReject,
+  showApprovalActions = false,
   hasActiveFilters = false,
   onClearFilters,
 }) {
@@ -123,6 +130,8 @@ export function AgreementRegisterTable({
           {agreements.map((agr) => {
             const isMenuOpen = activeActionId === agr.id;
             const isScopeExpanded = expandedScopeId === agr.id;
+            const approvalQueueRow =
+              showApprovalActions && agr.status === "pending_approval";
             const scopeText = agr.scopeOfWork || agr.scopeSummary || "—";
             const isLongScope = scopeText.length > 55;
 
@@ -201,6 +210,25 @@ export function AgreementRegisterTable({
 
                 {/* Actions */}
                 <td className="relative px-3 py-3.5 text-center whitespace-nowrap">
+                  {approvalQueueRow && (
+                    <div className="inline-flex flex-col gap-1 sm:flex-row sm:justify-center">
+                      <button
+                        type="button"
+                        onClick={() => onApprove?.(agr)}
+                        className="rounded-md bg-emerald-700 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-800"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onReject?.(agr)}
+                        className="rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-100"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                  {!approvalQueueRow && (
                   <button
                     type="button"
                     onClick={() => setActiveActionId(isMenuOpen ? null : agr.id)}
@@ -209,24 +237,77 @@ export function AgreementRegisterTable({
                   >
                     <MoreVertical size={16} aria-hidden="true" />
                   </button>
+                  )}
 
-                  {isMenuOpen && (
+                  {!approvalQueueRow && isMenuOpen && (
                     <div
                       role="menu"
-                      className="absolute right-4 top-10 z-20 w-36 overflow-hidden rounded-lg border border-line bg-surface py-1 text-left shadow-[0_8px_20px_rgba(15,23,42,0.14)]"
+                      className="absolute right-4 top-10 z-20 w-48 overflow-hidden rounded-lg border border-line bg-surface py-1 text-left shadow-[0_8px_20px_rgba(15,23,42,0.14)]"
                     >
                       <button
                         type="button"
                         role="menuitem"
                         onClick={() => {
                           setActiveActionId(null);
-                          if (onViewAgreement) onViewAgreement(agr);
+                          onViewAgreement?.(agr);
                         }}
                         className="flex w-full items-center gap-2 px-3 py-2 text-[12px] text-ink hover:bg-slate-50"
                       >
                         <Eye size={14} className="text-muted" aria-hidden="true" />
                         <span>View Details</span>
                       </button>
+                      {["active", "expiring_soon"].includes(agr.status) && onRenew && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setActiveActionId(null);
+                            onRenew(agr);
+                          }}
+                          className="flex w-full px-3 py-2 text-[12px] text-ink hover:bg-slate-50"
+                        >
+                          Renew
+                        </button>
+                      )}
+                      {agr.status === "active" && onMarkCompleted && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setActiveActionId(null);
+                            onMarkCompleted(agr);
+                          }}
+                          className="flex w-full px-3 py-2 text-[12px] text-ink hover:bg-slate-50"
+                        >
+                          Mark Completed
+                        </button>
+                      )}
+                      {["active", "expiring_soon"].includes(agr.status) && onTerminate && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setActiveActionId(null);
+                            onTerminate(agr);
+                          }}
+                          className="flex w-full px-3 py-2 text-[12px] text-rose-700 hover:bg-rose-50"
+                        >
+                          Terminate
+                        </button>
+                      )}
+                      {["draft", "pending_approval"].includes(agr.status) && onCancel && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setActiveActionId(null);
+                            onCancel(agr);
+                          }}
+                          className="flex w-full px-3 py-2 text-[12px] text-rose-700 hover:bg-rose-50"
+                        >
+                          Cancel
+                        </button>
+                      )}
                     </div>
                   )}
                 </td>

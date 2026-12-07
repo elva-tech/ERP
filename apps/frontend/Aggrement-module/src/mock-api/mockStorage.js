@@ -4,6 +4,8 @@
  */
 
 import { DEMO_TENANTS, DEFAULT_MOCK_TENANT_ID, getMockTenant } from "./mockTenants.js";
+import { seedDocumentsForAgreements } from "./mockDocuments.js";
+import { enrichMockAgreementsForDemo } from "./mockAgreementSeed.js";
 
 const ACTIVE_TENANT_STORAGE_KEY = "agreement-mock:active-tenant-id";
 const TENANT_STORAGE_PREFIX = "agreement-mock:";
@@ -14,6 +16,8 @@ class MultiTenantMockStore {
   constructor() {
     this.activeTenantId = this.readInitialTenantId();
     this.agreementsByTenant = {};
+    this.documentsByTenant = {};
+    this.versionHistoryByTenant = {};
     this.seenIdempotencyKeys = new Set();
     this.loadActiveTenantData();
   }
@@ -49,6 +53,7 @@ class MultiTenantMockStore {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed) && parsed.length > 0) {
             this.agreementsByTenant[tenantId] = parsed;
+            this.loadDocuments(tenantId);
             return;
           }
         }
@@ -59,10 +64,111 @@ class MultiTenantMockStore {
 
     // Initialize from tenant defaults
     const tenantConfig = getMockTenant(tenantId);
-    this.agreementsByTenant[tenantId] = JSON.parse(
-      JSON.stringify(tenantConfig.initialAgreements || [])
+    const agreements = enrichMockAgreementsForDemo(
+      JSON.parse(JSON.stringify(tenantConfig.initialAgreements || [])),
     );
+    this.agreementsByTenant[tenantId] = agreements;
+    this.documentsByTenant[tenantId] = seedDocumentsForAgreements(agreements, tenantId);
     this.saveTenantData(tenantId);
+    this.saveDocuments(tenantId);
+  }
+
+  saveDocuments(tenantId) {
+    if (typeof window !== "undefined" && window.localStorage) {
+      try {
+        const data = this.documentsByTenant[tenantId] || [];
+        window.localStorage.setItem(`${this.getStorageKey(tenantId)}:documents`, JSON.stringify(data));
+      } catch {
+        // storage disabled
+      }
+    }
+  }
+
+  loadDocuments(tenantId) {
+    if (this.documentsByTenant[tenantId]) {
+      return;
+    }
+    if (typeof window !== "undefined" && window.localStorage) {
+      try {
+        const stored = window.localStorage.getItem(`${this.getStorageKey(tenantId)}:documents`);
+        if (stored) {
+          this.documentsByTenant[tenantId] = JSON.parse(stored);
+          return;
+        }
+      } catch {
+        // fallback
+      }
+    }
+    const agreements = this.agreementsByTenant[tenantId] || [];
+    this.documentsByTenant[tenantId] = seedDocumentsForAgreements(agreements, tenantId);
+    this.saveDocuments(tenantId);
+  }
+
+  getDocuments(tenantId = this.activeTenantId) {
+    this.loadActiveTenantData();
+    this.loadDocuments(tenantId);
+    return this.documentsByTenant[tenantId] || [];
+  }
+
+  addDocument(record, tenantId = this.activeTenantId) {
+    this.loadDocuments(tenantId);
+    if (!this.documentsByTenant[tenantId]) {
+      this.documentsByTenant[tenantId] = [];
+    }
+    this.documentsByTenant[tenantId].unshift(record);
+    this.saveDocuments(tenantId);
+  }
+
+  saveVersionHistory(tenantId) {
+    if (typeof window !== "undefined" && window.localStorage) {
+      try {
+        const data = this.versionHistoryByTenant[tenantId] || [];
+        window.localStorage.setItem(`${this.getStorageKey(tenantId)}:versions`, JSON.stringify(data));
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  loadVersionHistory(tenantId) {
+    if (this.versionHistoryByTenant[tenantId]) return;
+    if (typeof window !== "undefined" && window.localStorage) {
+      try {
+        const stored = window.localStorage.getItem(`${this.getStorageKey(tenantId)}:versions`);
+        if (stored) {
+          this.versionHistoryByTenant[tenantId] = JSON.parse(stored);
+          return;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    this.versionHistoryByTenant[tenantId] = [];
+    this.saveVersionHistory(tenantId);
+  }
+
+  getVersionHistory(tenantId = this.activeTenantId) {
+    this.loadVersionHistory(tenantId);
+    return this.versionHistoryByTenant[tenantId] || [];
+  }
+
+  addVersionHistory(record, tenantId = this.activeTenantId) {
+    this.loadVersionHistory(tenantId);
+    if (!this.versionHistoryByTenant[tenantId]) {
+      this.versionHistoryByTenant[tenantId] = [];
+    }
+    this.versionHistoryByTenant[tenantId].unshift(record);
+    this.saveVersionHistory(tenantId);
+  }
+
+  updateAgreement(id, patch) {
+    this.loadActiveTenantData();
+    const list = this.agreementsByTenant[this.activeTenantId] || [];
+    const idx = list.findIndex((a) => a.id === id);
+    if (idx === -1) return null;
+    list[idx] = { ...list[idx], ...patch, updatedAt: new Date().toISOString() };
+    this.saveTenantData(this.activeTenantId);
+    return list[idx];
   }
 
   saveTenantData(tenantId) {
@@ -149,17 +255,28 @@ class MultiTenantMockStore {
 
   resetCurrentTenantToDefaults() {
     const tenantConfig = this.getActiveTenant();
-    this.agreementsByTenant[this.activeTenantId] = JSON.parse(
-      JSON.stringify(tenantConfig.initialAgreements || [])
+    const agreements = JSON.parse(JSON.stringify(tenantConfig.initialAgreements || []));
+    this.agreementsByTenant[this.activeTenantId] = agreements;
+    this.documentsByTenant[this.activeTenantId] = seedDocumentsForAgreements(
+      agreements,
+      this.activeTenantId,
     );
+    this.versionHistoryByTenant[this.activeTenantId] = [];
     this.saveTenantData(this.activeTenantId);
+    this.saveDocuments(this.activeTenantId);
+    this.saveVersionHistory(this.activeTenantId);
   }
 
   resetAllTenantsToDefaults() {
     Object.keys(DEMO_TENANTS).forEach((tid) => {
       const cfg = DEMO_TENANTS[tid];
-      this.agreementsByTenant[tid] = JSON.parse(JSON.stringify(cfg.initialAgreements || []));
+      const agreements = JSON.parse(JSON.stringify(cfg.initialAgreements || []));
+      this.agreementsByTenant[tid] = agreements;
+      this.documentsByTenant[tid] = seedDocumentsForAgreements(agreements, tid);
+      this.versionHistoryByTenant[tid] = [];
       this.saveTenantData(tid);
+      this.saveDocuments(tid);
+      this.saveVersionHistory(tid);
     });
     this.activeTenantId = DEFAULT_MOCK_TENANT_ID;
     if (typeof window !== "undefined" && window.localStorage) {

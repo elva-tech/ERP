@@ -1,4 +1,5 @@
-import { Bell, Menu, Search } from "lucide-react";
+import { Menu, Search } from "lucide-react";
+import { NotificationBell } from "./NotificationBell.jsx";
 import { UserProfile } from "./UserProfile.jsx";
 import { MockTenantSelector } from "./MockTenantSelector.jsx";
 import { isMockMode } from "../../lib/env.js";
@@ -58,18 +59,7 @@ export function TopBar({
           />
         </div>
 
-        {/* Notification Bell */}
-        <button
-          type="button"
-          aria-label="Notifications"
-          className="relative grid size-8.5 place-items-center rounded-full text-ink hover:bg-slate-100"
-        >
-          <Bell size={18} strokeWidth={2} aria-hidden="true" />
-          <span
-            aria-hidden="true"
-            className="absolute right-1.5 top-1.5 size-2 rounded-full bg-brand"
-          />
-        </button>
+        <NotificationBell />
 
         {/* Separator */}
         <span aria-hidden="true" className="h-6 w-px bg-line" />

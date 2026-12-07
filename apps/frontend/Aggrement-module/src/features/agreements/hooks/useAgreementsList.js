@@ -12,10 +12,25 @@ export function useAgreementsList(initialFilters = {}) {
   });
   const [statusFilter, setStatusFilter] = useState(initialFilters.status || "");
   const [searchQuery, setSearchQuery] = useState(initialFilters.search || "");
-  const [debouncedSearch, setDebouncedSearch] = useState(searchQuery);
+  const [debouncedSearch, setDebouncedSearch] = useState(initialFilters.search || "");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [reloadTrigger, setReloadTrigger] = useState(0);
+
+  useEffect(() => {
+    if (initialFilters.status !== undefined) {
+      setStatusFilter(initialFilters.status);
+      setPagination((prev) => ({ ...prev, page: 1 }));
+    }
+  }, [initialFilters.status]);
+
+  useEffect(() => {
+    if (initialFilters.search !== undefined) {
+      setSearchQuery(initialFilters.search);
+      setDebouncedSearch(initialFilters.search);
+      setPagination((prev) => ({ ...prev, page: 1 }));
+    }
+  }, [initialFilters.search]);
 
   // Debounce search input by 250ms
   useEffect(() => {

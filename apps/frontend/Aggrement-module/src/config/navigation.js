@@ -3,8 +3,6 @@ import {
   FileText,
   FilePlus,
   Clock,
-  CheckCircle2,
-  AlertTriangle,
   RotateCcw,
   FolderOpen,
   History,
@@ -24,8 +22,6 @@ export const NAV_SECTIONS = [
       { key: "agreements", label: "All Agreements", path: "agreements", icon: FileText },
       { key: "create-agreement", label: "Create Agreement", path: "create-agreement", icon: FilePlus },
       { key: "pending-approval", label: "Pending Approval", path: "pending-approval", icon: Clock },
-      { key: "active-agreements", label: "Active Agreements", path: "active-agreements", icon: CheckCircle2 },
-      { key: "expiring-soon", label: "Expiring Soon", path: "expiring-soon", icon: AlertTriangle },
       { key: "renewals", label: "Renewals", path: "renewals", icon: RotateCcw },
     ],
   },
@@ -43,4 +39,3 @@ export const NAV_SECTIONS = [
     ],
   },
 ];
-

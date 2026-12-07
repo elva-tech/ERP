@@ -4,6 +4,11 @@
  */
 
 import { mockStore } from "./mockStorage.js";
+import { buildAttachmentDocument, buildExecutedContractDocument } from "./mockDocuments.js";
+import { pushAgreementNotification } from "../features/notifications/notificationService.js";
+import { replaceInboxNotifications } from "../features/notifications/notificationStore.js";
+import { matchesExpiringSoon } from "../lib/agreementExpiry.js";
+import { blobFromStoredDocument } from "../lib/documentBlob.js";
 import { validateNewAgreementForm } from "../features/agreements/schemas/agreementSchema.js";
 import { ApiError } from "../lib/apiClient.js";
 
@@ -25,6 +30,15 @@ export async function mockListAgreements(params = {}) {
     filtered = filtered.filter((a) => {
       if (status === "expired_or_renewal") {
         return a.status === "expired" || a.status === "pending_renewal" || a.renewalAttention;
+      }
+      if (status === "expiring_soon") {
+        return matchesExpiringSoon(a);
+      }
+      if (status === "pending_renewal") {
+        return a.status === "pending_renewal";
+      }
+      if (status === "pending_approval") {
+        return a.status === "pending_approval";
       }
       return a.status.toLowerCase() === status.toLowerCase();
     });
@@ -194,16 +208,66 @@ export async function mockCreateAgreement(payload, options = {}) {
     currencyCode: "INR",
     startDate: payload.startDate,
     endDate: payload.endDate,
-    status: "active",
+    status: "draft",
     type: "Subcontract",
     owner: activeTenant.user?.roleLabel || "Project Dept",
     paymentSchedule: payload.paymentSchedule || "Monthly Progress Billing (30-day credit)",
     termsAndConditions: payload.termsAndConditions || "Standard Subcontract Terms & Conditions apply.",
     renewalAttention: false,
+    renewedFromId: payload.renewFromId || null,
     createdAt: new Date().toISOString(),
   };
 
   mockStore.addAgreement(newRecord);
+
+  const attachments = Array.isArray(payload.attachments) ? payload.attachments : [];
+  for (const att of attachments) {
+    mockStore.addDocument(
+      buildAttachmentDocument(
+        newRecord.id,
+        newRecord.agreementNumber,
+        newRecord.title,
+        att,
+        activeTenant.id,
+      ),
+    );
+  }
+
+  if (payload.renewFromId) {
+    const parent = mockStore.getAgreements().find((a) => a.id === payload.renewFromId);
+    if (parent) {
+      mockStore.updateAgreement(parent.id, { status: "pending_renewal" });
+      mockStore.addVersionHistory({
+        id: `ver-${Date.now()}`,
+        tenantId: activeTenant.id,
+        agreementId: newRecord.id,
+        agreementNumber: newRecord.agreementNumber,
+        previousAgreementId: parent.id,
+        previousAgreementNumber: parent.agreementNumber,
+        previousStartDate: parent.startDate,
+        previousEndDate: parent.endDate,
+        newStartDate: newRecord.startDate,
+        newEndDate: newRecord.endDate,
+        reason: newRecord.scopeOfWork,
+        renewedAt: new Date().toISOString(),
+      });
+      pushAgreementNotification({
+        tenantId: activeTenant.id,
+        type: "renewal",
+        title: `Renewal draft ${newRecord.agreementNumber}`,
+        message: `Renewal package created for ${parent.agreementNumber}. Submit for approval when ready.`,
+        href: "pending-approval",
+      });
+    }
+  } else {
+    pushAgreementNotification({
+      tenantId: activeTenant.id,
+      type: "action",
+      title: "Submit for approval",
+      message: `New agreement ${newRecord.agreementNumber} (${newRecord.title}) created — submit for approval!`,
+      href: `agreements?search=${encodeURIComponent(newRecord.agreementNumber)}`,
+    });
+  }
 
   return newRecord;
 }
@@ -235,6 +299,236 @@ export async function mockListProjects() {
 /**
  * Payment Schedule lookup options
  */
+export async function mockSubmitAgreement(id) {
+  await delay(80);
+  const current = mockStore.getAgreements().find((a) => a.id === id);
+  if (!current) {
+    throw new ApiError("not_found", `Agreement ${id} was not found.`, { status: 404 });
+  }
+  if (current.status !== "draft") {
+    throw new ApiError("validation", "Only draft agreements can be submitted.", { status: 422 });
+  }
+  const updated = mockStore.updateAgreement(id, { status: "pending_approval" });
+  const tenantId = mockStore.getActiveTenantId();
+  pushAgreementNotification({
+    tenantId,
+    type: "action",
+    title: `${updated.agreementNumber} submitted`,
+    message: `${updated.title} — awaiting approval in the pending queue.`,
+    href: "pending-approval",
+  });
+  return JSON.parse(JSON.stringify(updated));
+}
+
+export async function mockApproveAgreement(id) {
+  await delay(80);
+  const current = mockStore.getAgreements().find((a) => a.id === id);
+  if (!current) {
+    throw new ApiError("not_found", `Agreement ${id} was not found.`, { status: 404 });
+  }
+  if (current.status !== "pending_approval") {
+    throw new ApiError("validation", "Only pending approval agreements can be approved.", {
+      status: 422,
+    });
+  }
+  const updated = mockStore.updateAgreement(id, { status: "active" });
+  const doc = buildExecutedContractDocument(updated);
+  mockStore.addDocument(doc);
+  pushAgreementNotification({
+    tenantId: mockStore.getActiveTenantId(),
+    type: "active",
+    title: `Agreement ${updated.agreementNumber} activated`,
+    message: updated.title,
+    href: "agreements",
+  });
+  return JSON.parse(JSON.stringify(updated));
+}
+
+export async function mockChangeAgreementStatus(id, status) {
+  await delay(70);
+  const current = mockStore.getAgreements().find((a) => a.id === id);
+  if (!current) {
+    throw new ApiError("not_found", `Agreement ${id} was not found.`, { status: 404 });
+  }
+  const rules = {
+    completed: ["active"],
+    terminated: ["active", "expiring_soon"],
+    cancelled: ["draft", "pending_approval"],
+  };
+  const allowed = rules[status];
+  if (!allowed || !allowed.includes(current.status)) {
+    throw new ApiError("validation", `Cannot mark agreement as ${status} from ${current.status}.`, {
+      status: 422,
+    });
+  }
+  const updated = mockStore.updateAgreement(id, { status });
+  if (status === "terminated") {
+    pushAgreementNotification({
+      tenantId: mockStore.getActiveTenantId(),
+      type: "status",
+      title: `Agreement ${updated.agreementNumber} terminated`,
+      message: updated.title,
+      href: "agreements?status=terminated",
+    });
+  }
+  return JSON.parse(JSON.stringify(updated));
+}
+
+export async function mockRejectAgreement(id, reason = "") {
+  await delay(70);
+  const current = mockStore.getAgreements().find((a) => a.id === id);
+  if (!current || current.status !== "pending_approval") {
+    throw new ApiError("validation", "Only pending approval agreements can be rejected.", {
+      status: 422,
+    });
+  }
+  const updated = mockStore.updateAgreement(id, {
+    status: "draft",
+    rejectionReason: reason || "Rejected by approver",
+  });
+  pushAgreementNotification({
+    tenantId: mockStore.getActiveTenantId(),
+    type: "action",
+    title: `${updated.agreementNumber} returned to draft`,
+    message: reason || "Revise and submit for approval again.",
+    href: `agreements?search=${encodeURIComponent(updated.agreementNumber)}`,
+  });
+  return JSON.parse(JSON.stringify(updated));
+}
+
+export async function mockListVersionHistory() {
+  await delay(50);
+  return { items: mockStore.getVersionHistory() };
+}
+
+export async function mockGetAgreementReports() {
+  await delay(60);
+  const agreements = mockStore.getAgreements();
+  const byStatus = agreements.reduce((acc, a) => {
+    acc[a.status] = (acc[a.status] || 0) + 1;
+    return acc;
+  }, {});
+  const expiringCount = agreements.filter((a) => matchesExpiringSoon(a)).length;
+  const activeValue = agreements
+    .filter((a) => a.status === "active")
+    .reduce((sum, a) => sum + Number(a.agreementValue || 0), 0);
+  const terminatedCount = byStatus.terminated || 0;
+  const completedCount = byStatus.completed || 0;
+  const draftCount = byStatus.draft || 0;
+
+  return {
+    items: [
+      { id: "rpt-active", label: "Active agreements", value: String(byStatus.active || 0) },
+      { id: "rpt-pending", label: "Pending approval", value: String(byStatus.pending_approval || 0) },
+      { id: "rpt-expiring", label: "Expiring soon", value: String(expiringCount) },
+      { id: "rpt-renewal", label: "Pending renewal", value: String(byStatus.pending_renewal || 0) },
+      { id: "rpt-draft", label: "Draft agreements", value: String(draftCount) },
+      { id: "rpt-terminated", label: "Terminated", value: String(terminatedCount) },
+      { id: "rpt-completed", label: "Completed", value: String(completedCount) },
+      { id: "rpt-value", label: "Active contract value (INR)", value: String(activeValue) },
+    ],
+    statusChart: [
+      { key: "active", label: "Active", value: String(byStatus.active || 0) },
+      { key: "draft", label: "Draft", value: String(draftCount) },
+      { key: "pending", label: "Pending", value: String(byStatus.pending_approval || 0) },
+      { key: "renewal", label: "Renewal", value: String(byStatus.pending_renewal || 0) },
+      { key: "expiring", label: "Expiring", value: String(expiringCount) },
+      { key: "terminated", label: "Terminated", value: String(terminatedCount) },
+    ],
+    valueChart: [
+      { key: "active", label: "Active", value: String(activeValue) },
+      {
+        key: "completed",
+        label: "Completed",
+        value: String(
+          agreements
+            .filter((a) => a.status === "completed")
+            .reduce((s, a) => s + Number(a.agreementValue || 0), 0),
+        ),
+      },
+      {
+        key: "pending",
+        label: "Pending appr.",
+        value: String(
+          agreements
+            .filter((a) => a.status === "pending_approval")
+            .reduce((s, a) => s + Number(a.agreementValue || 0), 0),
+        ),
+      },
+    ],
+  };
+}
+
+export async function mockSyncSystemNotifications() {
+  const tenantId = mockStore.getActiveTenantId();
+  const agreements = mockStore.getAgreements();
+  const inbox = [];
+
+  agreements
+    .filter((a) => a.status === "draft")
+    .forEach((a) => {
+      inbox.push({
+        title: "Submit for approval",
+        message: `New agreement ${a.agreementNumber} (${a.title}) created — submit for approval!`,
+        href: `agreements?search=${encodeURIComponent(a.agreementNumber)}`,
+      });
+    });
+
+  agreements.filter((a) => matchesExpiringSoon(a)).forEach((a) => {
+    inbox.push({
+      title: "Expiring soon",
+      message: `${a.agreementNumber} (${a.title}) — review renewal before ${a.endDate}.`,
+      href: `agreements?status=expiring_soon&search=${encodeURIComponent(a.agreementNumber)}`,
+    });
+  });
+
+  agreements
+    .filter((a) => a.status === "terminated")
+    .slice(0, 5)
+    .forEach((a) => {
+      inbox.push({
+        title: "Terminated agreement",
+        message: `${a.agreementNumber} has been terminated.`,
+        href: `agreements?status=terminated&search=${encodeURIComponent(a.agreementNumber)}`,
+      });
+    });
+
+  const pending = agreements.filter((a) => a.status === "pending_approval").length;
+  if (pending > 0) {
+    inbox.push({
+      title: `${pending} awaiting approval`,
+      message: "Open pending approval queue to approve or reject.",
+      href: "pending-approval",
+    });
+  }
+
+  replaceInboxNotifications(tenantId, inbox);
+}
+
+export async function mockListAgreementDocuments(agreementId) {
+  await delay(50);
+  return {
+    items: mockStore.getDocuments().filter((d) => d.agreementId === agreementId),
+  };
+}
+
+export async function mockListAllAgreementDocuments() {
+  await delay(60);
+  return { items: mockStore.getDocuments() };
+}
+
+export async function mockDownloadAgreementDocument(agreementId, documentId) {
+  await delay(40);
+  const doc = mockStore.getDocuments().find((d) => d.id === documentId && d.agreementId === agreementId);
+  if (!doc) {
+    throw new ApiError("not_found", "Document not found.", { status: 404 });
+  }
+  return {
+    blob: blobFromStoredDocument(doc),
+    fileName: doc.fileName,
+  };
+}
+
 export async function mockListPaymentSchedules() {
   await delay(40);
   return mockStore.getPaymentSchedules().map((ps) => ({

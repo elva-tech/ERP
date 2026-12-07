@@ -102,14 +102,24 @@ describe("Agreement Service & Mock Adapter Tests", () => {
     assert.ok(created.id);
     assert.ok(created.agreementNumber.startsWith("AG-"));
     assert.ok(created.subcontractor.name.includes("Larsen & Toubro"));
-    assert.equal(created.status, "active");
+    assert.equal(created.status, "draft");
 
-    // Verify it appears in register
+    const { submitAgreement, approveAgreement } = await import(
+      "../src/features/agreements/services/agreementService.js"
+    );
+    const submitted = await submitAgreement(created.id);
+    assert.equal(submitted.status, "pending_approval");
+
+    const pendingRes = await listAgreements({ status: "pending_approval", search: created.agreementNumber });
+    assert.equal(pendingRes.items.length, 1);
+
+    const approved = await approveAgreement(created.id);
+    assert.equal(approved.status, "active");
+
     const listRes = await listAgreements({ search: created.agreementNumber });
     assert.equal(listRes.items.length, 1);
     assert.equal(listRes.items[0].id, created.id);
 
-    // Verify KPI was updated
     const updatedSummary = await getAgreementSummary();
     assert.equal(updatedSummary.activeCount, initialSummary.activeCount + 1);
     assert.equal(updatedSummary.cumulativeValue, initialSummary.cumulativeValue + 50000000);

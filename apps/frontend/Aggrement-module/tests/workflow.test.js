@@ -119,12 +119,23 @@ describe("Subcontract Agreements Full User Workflow", () => {
     const createdRecord = await createAgreement(validAgreementPayload);
     assert.ok(createdRecord.id, "Step 10: Agreement created");
     assert.ok(createdRecord.agreementNumber.startsWith("AG-"));
+    assert.equal(createdRecord.status, "draft", "Step 10: Saved as draft");
 
-    // 11. Verify register refresh
-    const refreshedList = await listAgreements();
-    assert.equal(refreshedList.items[0].id, createdRecord.id, "Step 11: Created record is first in register");
+    const { submitAgreement, approveAgreement } = await import(
+      "../src/features/agreements/services/agreementService.js"
+    );
+    const submitted = await submitAgreement(createdRecord.id);
+    assert.equal(submitted.status, "pending_approval", "Step 10b: Submitted");
 
-    // 12. Verify KPI consistency
+    const pendingList = await listAgreements({ status: "pending_approval", search: createdRecord.agreementNumber });
+    assert.equal(pendingList.items.length, 1, "Step 11: Visible in pending approval filter");
+
+    const activated = await approveAgreement(createdRecord.id);
+    assert.equal(activated.status, "active", "Step 11b: Approved to active");
+
+    const refreshedList = await listAgreements({ search: createdRecord.agreementNumber });
+    assert.equal(refreshedList.items[0].id, createdRecord.id, "Step 11c: Active in register");
+
     const updatedKPIs = await getAgreementSummary();
     assert.equal(updatedKPIs.activeCount, initialKPIs.activeCount + 1, "Step 12: Active count incremented");
     assert.equal(updatedKPIs.cumulativeValue, initialKPIs.cumulativeValue + 35000000, "Step 12: Cumulative value incremented");

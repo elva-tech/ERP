@@ -9,7 +9,14 @@ import {
   mockListAgreements,
   mockGetAgreement,
   mockCreateAgreement,
+  mockApproveAgreement,
+  mockSubmitAgreement,
+  mockChangeAgreementStatus,
   mockListPaymentSchedules,
+  mockGetAgreementReports,
+  mockListVersionHistory,
+  mockSyncSystemNotifications,
+  mockRejectAgreement,
 } from "../../../mock-api/mockAdapter.js";
 
 /**
@@ -72,7 +79,7 @@ export async function updateAgreement(id, payload, { idempotencyKey } = {}) {
  */
 export async function submitAgreement(id, { idempotencyKey } = {}) {
   if (isMockMode()) {
-    return { success: true, message: "Agreement submitted for approval." };
+    return mockSubmitAgreement(id);
   }
   return apiRequest(`/procurement/agreements/${encodeURIComponent(id)}/submit`, {
     method: "POST",
@@ -85,7 +92,7 @@ export async function submitAgreement(id, { idempotencyKey } = {}) {
  */
 export async function approveAgreement(id, notes = "", { idempotencyKey } = {}) {
   if (isMockMode()) {
-    return { success: true, message: "Agreement approved." };
+    return mockApproveAgreement(id);
   }
   return apiRequest(`/procurement/agreements/${encodeURIComponent(id)}/approve`, {
     method: "POST",
@@ -94,12 +101,43 @@ export async function approveAgreement(id, notes = "", { idempotencyKey } = {}) 
   });
 }
 
+export async function rejectAgreement(id, reason = "", { idempotencyKey } = {}) {
+  if (isMockMode()) {
+    return mockRejectAgreement(id, reason);
+  }
+  return apiRequest(`/procurement/agreements/${encodeURIComponent(id)}/reject`, {
+    method: "POST",
+    body: { reason },
+    idempotencyKey,
+  });
+}
+
 /**
  * Terminate agreement
  */
+export async function completeAgreement(id, { idempotencyKey } = {}) {
+  if (isMockMode()) {
+    return mockChangeAgreementStatus(id, "completed");
+  }
+  return apiRequest(`/procurement/agreements/${encodeURIComponent(id)}/complete`, {
+    method: "POST",
+    idempotencyKey,
+  });
+}
+
+export async function cancelAgreement(id, { idempotencyKey } = {}) {
+  if (isMockMode()) {
+    return mockChangeAgreementStatus(id, "cancelled");
+  }
+  return apiRequest(`/procurement/agreements/${encodeURIComponent(id)}/cancel`, {
+    method: "POST",
+    idempotencyKey,
+  });
+}
+
 export async function terminateAgreement(id, reason, { idempotencyKey } = {}) {
   if (isMockMode()) {
-    return { success: true, message: "Agreement terminated." };
+    return mockChangeAgreementStatus(id, "terminated");
   }
   return apiRequest(`/procurement/agreements/${encodeURIComponent(id)}/terminate`, {
     method: "POST",
@@ -131,6 +169,27 @@ export async function exportAgreements(params = {}, signal) {
 /**
  * Lookup payment schedules
  */
+export async function getAgreementReports(signal) {
+  if (isMockMode()) {
+    return mockGetAgreementReports();
+  }
+  return apiRequest("/procurement/agreements/reports/summary", { signal });
+}
+
+export async function getAgreementVersionHistory(signal) {
+  if (isMockMode()) {
+    return mockListVersionHistory();
+  }
+  return apiRequest("/procurement/agreements/version-history", { signal });
+}
+
+export async function syncAgreementNotifications() {
+  if (isMockMode()) {
+    return mockSyncSystemNotifications();
+  }
+  return null;
+}
+
 export async function listPaymentSchedules(signal) {
   if (isMockMode()) {
     return mockListPaymentSchedules();

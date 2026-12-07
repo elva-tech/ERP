@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Plus, Download, SlidersHorizontal } from "lucide-react";
 import { PrimaryButton } from "../components/ui/PrimaryButton.jsx";
 import { SecondaryButton } from "../components/ui/SecondaryButton.jsx";
@@ -8,42 +8,47 @@ import { Pagination } from "../components/ui/Pagination.jsx";
 import { Toast } from "../components/ui/Toast.jsx";
 import { AgreementSummaryCards } from "../features/agreements/components/AgreementSummaryCards.jsx";
 import { AgreementRegisterTable } from "../features/agreements/components/AgreementRegisterTable.jsx";
-import { NewAgreementModal } from "../features/agreements/components/NewAgreementModal.jsx";
+import {
+  approveAgreement,
+  cancelAgreement,
+  completeAgreement,
+  rejectAgreement,
+  terminateAgreement,
+} from "../features/agreements/services/agreementService.js";
 import { AgreementDetailDrawer } from "../features/agreements/components/AgreementDetailDrawer.jsx";
 import { useAgreementsList } from "../features/agreements/hooks/useAgreementsList.js";
 import { useAgreementSummary } from "../features/agreements/hooks/useAgreementSummary.js";
 import { STATUS_FILTER_OPTIONS } from "../features/agreements/schemas/agreementSchema.js";
 import { exportAgreements } from "../features/agreements/services/agreementService.js";
 import { useSession } from "../features/auth/sessionContext.js";
+import { useAgreementPermission } from "../features/auth/permissions.js";
+import { writeRegisterFilterToHash } from "../lib/hashRoute.js";
 
-const TYPE_OPTIONS = [
-  { value: "", label: "All Types" },
-  { value: "subcontract", label: "Subcontract" },
-  { value: "lease", label: "Lease" },
-  { value: "contract", label: "EPC Contract" },
-  { value: "amc", label: "AMC Maintenance" },
-  { value: "access", label: "Access & Easement" },
-  { value: "rental", label: "Commercial Rental" },
-];
-
-const DEPARTMENT_OPTIONS = [
-  { value: "", label: "All Departments" },
-  { value: "project", label: "Project Dept" },
-  { value: "legal", label: "Legal & Compliance" },
-  { value: "admin", label: "Admin & Operations" },
-  { value: "infrastructure", label: "Infrastructure" },
-  { value: "electrical", label: "Electrical Engineering" },
-];
-
-export function SubcontractAgreementsPage() {
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+/**
+ * @param {{
+ *   initialStatus?: string,
+ *   lockStatusFilter?: boolean,
+ *   initialSearch?: string,
+ *   headerSearch?: string,
+ *   onHeaderSearchChange?: (value: string) => void,
+ *   hashRoute?: string,
+ *   syncHashToFilters?: boolean,
+ *   onNavigate?: (hash: string) => void,
+ * }} props
+ */
+export function SubcontractAgreementsPage({
+  initialStatus = "",
+  lockStatusFilter = false,
+  initialSearch = "",
+  headerSearch,
+  onHeaderSearchChange,
+  hashRoute = "agreements",
+  syncHashToFilters = true,
+  onNavigate,
+} = {}) {
   const [selectedAgreement, setSelectedAgreement] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
   const [isExporting, setIsExporting] = useState(false);
-
-  // Extended filters
-  const [selectedType, setSelectedType] = useState("");
-  const [selectedDept, setSelectedDept] = useState("");
 
   const {
     items,
@@ -56,7 +61,39 @@ export function SubcontractAgreementsPage() {
     setStatus,
     setSearch,
     reload: reloadList,
-  } = useAgreementsList();
+  } = useAgreementsList({ status: initialStatus, search: initialSearch });
+
+  const canCreate = useAgreementPermission("procurement.agreement.create");
+  const canApprove = useAgreementPermission("procurement.agreement.approve");
+  const isApprovalQueue = hashRoute === "pending-approval";
+
+  const handleRegisterSearchChange = useCallback(
+    (value) => {
+      setSearch(value);
+      onHeaderSearchChange?.(value);
+      if (syncHashToFilters) {
+        writeRegisterFilterToHash(hashRoute, { status: statusFilter, search: value });
+      }
+    },
+    [hashRoute, onHeaderSearchChange, setSearch, statusFilter, syncHashToFilters],
+  );
+
+  const handleStatusChange = useCallback(
+    (value) => {
+      setStatus(value);
+      if (syncHashToFilters) {
+        writeRegisterFilterToHash(hashRoute, { status: value, search: searchQuery });
+      }
+    },
+    [hashRoute, searchQuery, setStatus, syncHashToFilters],
+  );
+
+  useEffect(() => {
+    if (headerSearch === undefined) return;
+    if (headerSearch !== searchQuery) {
+      setSearch(headerSearch);
+    }
+  }, [headerSearch, searchQuery, setSearch]);
 
   const {
     data: summaryData,
@@ -64,16 +101,15 @@ export function SubcontractAgreementsPage() {
     reload: reloadSummary,
   } = useAgreementSummary();
 
-  function handleAgreementCreated(created) {
-    setIsCreateModalOpen(false);
-    reloadList();
-    reloadSummary();
-    setToastMessage({
-      type: "success",
-      text: created?.agreementNumber
-        ? `Agreement ${created.agreementNumber} created successfully.`
-        : "Agreement created successfully.",
-    });
+  async function runStatusAction(fn, agr, successText) {
+    try {
+      await fn(agr.id);
+      reloadList();
+      reloadSummary();
+      setToastMessage({ type: "success", text: successText });
+    } catch (err) {
+      setToastMessage({ type: "error", text: err?.message || "Action failed." });
+    }
   }
 
   async function handleExport() {
@@ -102,13 +138,20 @@ export function SubcontractAgreementsPage() {
   }
 
   function handleClearAllFilters() {
+    if (lockStatusFilter) {
+      setSearch("");
+      if (syncHashToFilters) {
+        writeRegisterFilterToHash(hashRoute, { status: statusFilter, search: "" });
+      }
+      return;
+    }
     setStatus("");
     setSearch("");
-    setSelectedType("");
-    setSelectedDept("");
   }
 
-  const hasActiveFilters = Boolean(statusFilter || searchQuery || selectedType || selectedDept);
+  const hasActiveFilters = lockStatusFilter
+    ? Boolean(searchQuery)
+    : Boolean(statusFilter || searchQuery);
 
   const { session } = useSession();
   const companyName = session?.tenant?.name || "SB Patil Group";
@@ -127,12 +170,14 @@ export function SubcontractAgreementsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <PrimaryButton
-            onClick={() => setIsCreateModalOpen(true)}
-            icon={Plus}
-          >
-            New Agreement
-          </PrimaryButton>
+          {canCreate && (
+            <PrimaryButton
+              onClick={() => onNavigate?.("create-agreement")}
+              icon={Plus}
+            >
+              New Agreement
+            </PrimaryButton>
+          )}
 
           <SecondaryButton
             onClick={handleExport}
@@ -142,12 +187,14 @@ export function SubcontractAgreementsPage() {
             {isExporting ? "Exporting..." : "Export"}
           </SecondaryButton>
 
-          <SecondaryButton
-            onClick={handleClearAllFilters}
-            icon={SlidersHorizontal}
-          >
-            {hasActiveFilters ? "Reset Filters" : "Advanced Filters"}
-          </SecondaryButton>
+          {!lockStatusFilter && (
+            <SecondaryButton
+              onClick={handleClearAllFilters}
+              icon={SlidersHorizontal}
+            >
+              {hasActiveFilters ? "Reset Filters" : "Advanced Filters"}
+            </SecondaryButton>
+          )}
         </div>
       </div>
 
@@ -165,7 +212,7 @@ export function SubcontractAgreementsPage() {
           <div className="mb-3.5 max-w-xl">
             <SearchInput
               value={searchQuery}
-              onChange={setSearch}
+              onChange={handleRegisterSearchChange}
               placeholder="Search agreement number, title, party or owner..."
               size="md"
             />
@@ -173,31 +220,17 @@ export function SubcontractAgreementsPage() {
 
           {/* Filter Pills Row */}
           <div className="flex flex-wrap items-center gap-2">
-            <FilterDropdown
-              label="Status: All Agreements"
-              prefix="Status"
-              value={statusFilter}
-              options={STATUS_FILTER_OPTIONS}
-              onChange={setStatus}
-            />
+            {!lockStatusFilter && (
+              <FilterDropdown
+                label="Status: All Agreements"
+                prefix="Status"
+                value={statusFilter}
+                options={STATUS_FILTER_OPTIONS}
+                onChange={handleStatusChange}
+              />
+            )}
 
-            <FilterDropdown
-              label="Agreement Type"
-              prefix="Type"
-              value={selectedType}
-              options={TYPE_OPTIONS}
-              onChange={setSelectedType}
-            />
-
-            <FilterDropdown
-              label="Department"
-              prefix="Dept"
-              value={selectedDept}
-              options={DEPARTMENT_OPTIONS}
-              onChange={setSelectedDept}
-            />
-
-            {hasActiveFilters && (
+            {!lockStatusFilter && hasActiveFilters && (
               <button
                 type="button"
                 onClick={handleClearAllFilters}
@@ -216,6 +249,46 @@ export function SubcontractAgreementsPage() {
           error={error}
           onRetry={reloadList}
           onViewAgreement={(agr) => setSelectedAgreement(agr)}
+          onRenew={(agr) => onNavigate?.(`create-agreement?renewFrom=${encodeURIComponent(agr.id)}`)}
+          onMarkCompleted={(agr) =>
+            runStatusAction(completeAgreement, agr, `${agr.agreementNumber} marked completed.`)
+          }
+          onTerminate={(agr) =>
+            runStatusAction(
+              (id) => terminateAgreement(id, "Terminated from register"),
+              agr,
+              `${agr.agreementNumber} terminated.`,
+            )
+          }
+          onCancel={(agr) =>
+            runStatusAction(cancelAgreement, agr, `${agr.agreementNumber} cancelled.`)
+          }
+          showApprovalActions={isApprovalQueue && canApprove}
+          onApprove={(agr) =>
+            runStatusAction(
+              approveAgreement,
+              agr,
+              `${agr.agreementNumber} approved and activated.`,
+            )
+          }
+          onReject={async (agr) => {
+            const reason = window.prompt(
+              `Reason for rejecting ${agr.agreementNumber}?`,
+              "Changes required before approval",
+            );
+            if (reason === null) return;
+            try {
+              await rejectAgreement(agr.id, reason);
+              reloadList();
+              reloadSummary();
+              setToastMessage({
+                type: "success",
+                text: `${agr.agreementNumber} rejected and returned to draft.`,
+              });
+            } catch (err) {
+              setToastMessage({ type: "error", text: err?.message || "Reject failed." });
+            }
+          }}
           hasActiveFilters={hasActiveFilters}
           onClearFilters={handleClearAllFilters}
         />
@@ -231,19 +304,23 @@ export function SubcontractAgreementsPage() {
         />
       </div>
 
-      {/* New Agreement Modal */}
-      {isCreateModalOpen && (
-        <NewAgreementModal
-          onClose={() => setIsCreateModalOpen(false)}
-          onCreated={handleAgreementCreated}
-        />
-      )}
-
       {/* Agreement Detail Drawer */}
       {selectedAgreement && (
         <AgreementDetailDrawer
           agreement={selectedAgreement}
           onClose={() => setSelectedAgreement(null)}
+          onAgreementUpdated={() => {
+            reloadList();
+            reloadSummary();
+          }}
+          onSubmittedForApproval={() => {
+            setSelectedAgreement(null);
+            setToastMessage({
+              type: "success",
+              text: "Submitted for approval — use the Pending Approval queue to approve or reject.",
+            });
+            onNavigate?.("pending-approval");
+          }}
         />
       )}
 

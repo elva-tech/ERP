@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { getSession } from "./authService.js";
+import { syncAgreementNotifications } from "../agreements/services/agreementService.js";
 import { SessionContext } from "./sessionContext.js";
 import { UNAUTHORIZED_EVENT } from "../../lib/apiClient.js";
 import { isMockMode } from "../../lib/env.js";
@@ -24,6 +25,7 @@ export function SessionProvider({ children }) {
       setStatus("authenticated");
       if (isMock) {
         setActiveTenantId(mockStore.getActiveTenantId());
+        await syncAgreementNotifications();
       }
     } catch (err) {
       if (err?.kind === "unauthorized" || err?.status === 401) {

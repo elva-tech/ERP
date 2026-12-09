@@ -23,7 +23,7 @@ export default function Login({ onLogin }) {
             <img src="/elva-logo.png" alt="ELVA Logo" className="w-14 h-14 object-contain" />
           </div>
           <h1 className="text-3xl font-bold text-[#0A192F]">ELVA TECH</h1>
-          <p className="text-[#2563EB] font-semibold tracking-widest mt-1">IDENTITY & ACCESS MANAGEMENT</p>
+          <p className="text-[#0F172A] font-semibold tracking-widest mt-1">IDENTITY & ACCESS MANAGEMENT</p>
         </div>
         <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-8">
           <div className="text-center mb-8">
@@ -49,7 +49,7 @@ export default function Login({ onLogin }) {
               </div>
             </div>
             {error && <p role="alert" className="text-red-500 text-sm">{error}</p>}
-            <button type="submit" className="w-full bg-[#2563EB] text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors shadow-sm">Sign In</button>
+            <button type="submit" className="w-full bg-[#0F172A] text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors shadow-sm">Sign In</button>
           </form>
           <div className="flex items-center justify-center gap-2 mt-7 text-gray-500 text-xs">
             <ShieldCheck size={16} className="text-green-600" />

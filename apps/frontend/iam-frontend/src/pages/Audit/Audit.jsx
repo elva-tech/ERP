@@ -68,7 +68,7 @@ export default function Audit() {
       <div className="p-4 border-t border-gray-100 flex justify-end items-center gap-2">
         <span className="text-sm text-gray-500 mr-4">1-4 of 4</span>
         <button className="px-3 py-1 border border-gray-200 rounded text-sm text-gray-400 bg-white">&lt;</button>
-        <button className="px-3 py-1 bg-[#2563EB] text-white rounded text-sm font-medium">1</button>
+        <button className="px-3 py-1 bg-[#0F172A] text-white rounded text-sm font-medium">1</button>
         <button className="px-3 py-1 border border-gray-200 rounded text-sm text-gray-400 bg-white">&gt;</button>
       </div>
     </div>

@@ -64,7 +64,7 @@ export default function Dashboard({ setActiveTab }) {
         </div>
         <div className="bg-[#EFF6FF] rounded-xl border border-blue-100 shadow-sm p-8 flex flex-col items-center justify-center text-center">
           <div className="w-20 h-20 rounded-2xl bg-blue-100 flex items-center justify-center mb-5">
-            <ShieldCheck size={44} className="text-[#2563EB]" />
+            <ShieldCheck size={44} className="text-[#0F172A]" />
           </div>
           <h2 className="text-xl font-bold text-[#0A192F]">Secure. Manage. Control.</h2>
           <p className="text-sm text-gray-600 mt-3 max-w-xs">ELVA IAM - Your Central Identity Platform</p>

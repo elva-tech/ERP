@@ -22,7 +22,7 @@ export default function Topbar({ activeTab }) {
           <Bell size={22} />
         </button>
         <div className="flex items-center gap-3 cursor-pointer">
-          <div className="w-9 h-9 rounded-full bg-[#2563EB] text-white flex items-center justify-center font-bold text-sm shadow-sm">
+          <div className="w-9 h-9 rounded-full bg-[#0F172A] text-white flex items-center justify-center font-bold text-sm shadow-sm">
             CA
           </div>
           <div className="flex flex-col">

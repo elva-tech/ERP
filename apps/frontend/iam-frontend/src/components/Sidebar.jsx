@@ -38,7 +38,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
               onClick={() => setActiveTab(item.id)}
               className={`w-full flex items-center gap-3 px-6 py-3.5 text-sm font-medium transition-all duration-200 ${
                 isActive 
-                  ? 'bg-[#2563EB] text-white border-l-4 border-white' 
+                  ? 'bg-[#0F172A] text-white border-l-4 border-white' 
                   : 'text-gray-400 hover:text-white hover:bg-slate-800/50 border-l-4 border-transparent'
               }`}
             >

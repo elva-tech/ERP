@@ -8,7 +8,7 @@ export default {
     extend: {
       colors: {
         elvaDark: '#0A192F',
-        elvaBlue: '#2563EB',
+        elvaBlue: '#0F172A',
       }
     },
   },

@@ -1,5 +1,8 @@
+
 import { secureRequest } from './adminAuthApi';
 const API_BASE_URL = '/admin/security';
+// Temporarily disabled. Retained for future full-flow integration.
+/*
 const USE_DUMMY_DATA = false;
 let dummyPasswordPolicy = {
   minimumLength: 12,
@@ -32,6 +35,7 @@ let dummySessionPolicy = {
   createdAt: null,
   updatedAt: null,
 };
+*/
 async function fetchSecurityPolicy(endpoint, signal) {
   const response = await secureRequest(`${API_BASE_URL}${endpoint}`, {
     method: 'GET',
@@ -78,9 +82,11 @@ async function saveSecurityPolicy(endpoint, payload) {
   return result.data;
 }
 export async function getPasswordPolicy(signal) {
+  /*
   if (USE_DUMMY_DATA) {
     return { ...dummyPasswordPolicy };
   }
+  */
   return fetchSecurityPolicy('/password-policy', signal);
 }
 export async function updatePasswordPolicy(policy) {
@@ -99,6 +105,7 @@ export async function updatePasswordPolicy(policy) {
   if (!Number.isInteger(payload.passwordExpiryDays) || payload.passwordExpiryDays < 0) {
     throw new Error('Password expiry must be a non-negative whole number.');
   }
+  /*
   if (USE_DUMMY_DATA) {
     dummyPasswordPolicy = {
       ...payload,
@@ -106,15 +113,18 @@ export async function updatePasswordPolicy(policy) {
     };
     return { ...dummyPasswordPolicy };
   }
+  */
   return saveSecurityPolicy('/password-policy', payload);
 }
 export async function getMfaPolicy(signal) {
+  /*
   if (USE_DUMMY_DATA) {
     return {
       ...dummyMfaPolicy,
       allowedMethods: [...dummyMfaPolicy.allowedMethods],
     };
   }
+  */
   return fetchSecurityPolicy('/mfa-policy', signal);
 }
 export async function updateMfaPolicy(policy) {
@@ -142,6 +152,7 @@ export async function updateMfaPolicy(policy) {
   ) {
     throw new Error('Grace period must be a non-negative whole number within the supported integer range.');
   }
+  /*
   if (USE_DUMMY_DATA) {
     dummyMfaPolicy = {
       ...dummyMfaPolicy,
@@ -154,12 +165,15 @@ export async function updateMfaPolicy(policy) {
       allowedMethods: [...dummyMfaPolicy.allowedMethods],
     };
   }
+  */
   return saveSecurityPolicy('/mfa-policy', payload);
 }
 export async function getSessionPolicy(signal) {
+  /*
   if (USE_DUMMY_DATA) {
     return { ...dummySessionPolicy };
   }
+  */
   return fetchSecurityPolicy('/session-policy', signal);
 }
 export async function updateSessionPolicy(policy) {
@@ -197,6 +211,7 @@ export async function updateSessionPolicy(policy) {
   if (typeof payload.rememberMeEnabled !== 'boolean') {
     throw new Error('Remember me enabled must be true or false.');
   }
+  /*
   if (USE_DUMMY_DATA) {
     dummySessionPolicy = {
       ...dummySessionPolicy,
@@ -205,5 +220,6 @@ export async function updateSessionPolicy(policy) {
     };
     return { ...dummySessionPolicy };
   }
+  */
   return saveSecurityPolicy('/session-policy', payload);
 }

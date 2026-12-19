@@ -1,11 +1,33 @@
 import { useState } from 'react';
 
+const availableApplications = [
+  {
+    id: 'app-001',
+    name: 'ELVA Finance Portal',
+    description: 'Finance operations and reporting portal.',
+    status: 'Active',
+  },
+  {
+    id: 'app-002',
+    name: 'ELVA People',
+    description: 'Employee services and people operations.',
+    status: 'Active',
+  },
+  {
+    id: 'app-003',
+    name: 'Partner Workspace',
+    description: 'Workspace for approved external partners.',
+    status: 'Inactive',
+  },
+];
+
 export default function CreateInvite({ setActiveTab }) {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     phone: '',
   });
+  const [selectedApplicationIds, setSelectedApplicationIds] = useState([]);
   
   const [sendInvite, setSendInvite] = useState(true);
   const [setPassword, setSetPassword] = useState(false);
@@ -16,6 +38,14 @@ export default function CreateInvite({ setActiveTab }) {
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
+  };
+
+  const handleApplicationSelection = (applicationId) => {
+    setSelectedApplicationIds((current) =>
+      current.includes(applicationId)
+        ? current.filter((id) => id !== applicationId)
+        : [...current, applicationId]
+    );
   };
 
   const handleSubmit = async (e) => {
@@ -98,6 +128,95 @@ export default function CreateInvite({ setActiveTab }) {
               <input type="tel" name="phone" value={formData.phone} onChange={handleChange} placeholder="+91 98765 43210" className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
             </div>
           </div>
+
+          <section aria-labelledby="application-access-heading" className="space-y-4 border-t border-gray-100 pt-5">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="application-access-heading" className="text-base font-semibold text-gray-800">
+                  Application Access
+                </h2>
+                <span className="text-xs font-medium text-gray-500">
+                  {selectedApplicationIds.length} selected
+                </span>
+              </div>
+              <p className="text-sm text-gray-500 mt-1">
+                Choose applications for this identity. This selection is a UI demonstration only.
+              </p>
+            </div>
+
+            {availableApplications.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 px-4 py-6 text-center">
+                <p className="text-sm font-medium text-gray-700">No applications available</p>
+                <p className="text-xs text-gray-500 mt-1">
+                  Registered applications will appear here when available.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {availableApplications.map((application) => {
+                  const isSelected = selectedApplicationIds.includes(application.id);
+                  return (
+                    <label
+                      key={application.id}
+                      htmlFor={`application-access-${application.id}`}
+                      className={`flex items-start gap-3 rounded-lg border p-4 cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'border-blue-200 bg-blue-50/50'
+                          : 'border-gray-200 hover:bg-gray-50'
+                      }`}
+                    >
+                      <input
+                        id={`application-access-${application.id}`}
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => handleApplicationSelection(application.id)}
+                        className="mt-0.5 h-4 w-4 rounded text-blue-600 focus:ring-blue-500"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium text-gray-800">{application.name}</span>
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
+                              application.status === 'Active'
+                                ? 'bg-green-50 text-green-700'
+                                : 'bg-gray-100 text-gray-600'
+                            }`}
+                          >
+                            {application.status}
+                          </span>
+                        </span>
+                        <span className="mt-1 block text-xs text-gray-500">
+                          {application.description}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="rounded-lg bg-gray-50 px-4 py-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                Selected applications
+              </p>
+              {selectedApplicationIds.length > 0 ? (
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {availableApplications
+                    .filter((application) => selectedApplicationIds.includes(application.id))
+                    .map((application) => (
+                      <li
+                        key={application.id}
+                        className="rounded-full border border-blue-100 bg-white px-3 py-1 text-xs font-medium text-blue-800"
+                      >
+                        {application.name}
+                      </li>
+                    ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-sm text-gray-500">No applications selected yet.</p>
+              )}
+            </div>
+          </section>
 
           {/* CHECKBOXES */}
           <div className="space-y-2 pt-2">

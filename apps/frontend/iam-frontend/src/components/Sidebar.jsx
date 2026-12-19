@@ -1,5 +1,5 @@
 import { 
-  LayoutDashboard, Users, UserPlus, Shield, Monitor, FileText, Settings 
+  LayoutDashboard, Users, UserPlus, Shield, Monitor, FileText, Settings, AppWindow
 } from 'lucide-react';
 
 export default function Sidebar({ activeTab, setActiveTab }) {
@@ -7,6 +7,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
     { id: 'dashboard', name: 'Dashboard', icon: LayoutDashboard },
     { id: 'directory', name: 'Identity Directory', icon: Users },
     { id: 'create', name: 'Create / Invite', icon: UserPlus },
+    { id: 'applications', name: 'Applications', icon: AppWindow },
     { id: 'auth', name: 'Authentication & Security', icon: Shield },
     { id: 'sessions', name: 'Sessions', icon: Monitor },
     { id: 'audit', name: 'Security Audit', icon: FileText },

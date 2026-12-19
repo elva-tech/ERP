@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Search, Plus, ChevronLeft, ChevronRight, UserCheck, UserX, Ban, Trash2, Eye } from 'lucide-react';
+import { Search, Plus, ChevronLeft, ChevronRight, UserCheck, UserX, Ban, Trash2, Eye, Info } from 'lucide-react';
 
 const statusStyles = {
   Active: 'bg-green-50 text-green-700',
@@ -8,6 +8,89 @@ const statusStyles = {
 };
 
 const pageSize = 10;
+
+const sampleIdentities = [
+  {
+    id: 'sample-identity-001',
+    centralId: 'CEN-20481',
+    displayName: 'Rahul Sharma',
+    email: 'rahul.sharma@example.com',
+    status: 'ACTIVE',
+    mfaEnabled: true,
+    createdAt: '2026-11-18T04:30:00.000Z',
+    isSample: true,
+    applicationAccess: [
+      {
+        applicationId: 'app-001',
+        name: 'ELVA Finance Portal',
+        status: 'ACTIVE',
+        assignedDate: '20 Nov 2026',
+      },
+      {
+        applicationId: 'app-002',
+        name: 'ELVA People',
+        status: 'PENDING',
+        assignedDate: '22 Nov 2026',
+      },
+    ],
+  },
+  {
+    id: 'sample-identity-002',
+    centralId: 'CEN-31706',
+    displayName: 'Priya Reddy',
+    email: 'priya.reddy@example.com',
+    status: 'ACTIVE',
+    mfaEnabled: true,
+    createdAt: '2026-11-12T08:15:00.000Z',
+    isSample: true,
+    applicationAccess: [
+      {
+        applicationId: 'app-003',
+        name: 'Partner Workspace',
+        status: 'ACTIVE',
+        assignedDate: '14 Nov 2026',
+      },
+      {
+        applicationId: 'app-001',
+        name: 'ELVA Finance Portal',
+        status: 'REVOKED',
+        assignedDate: '18 Nov 2026',
+      },
+    ],
+  },
+  {
+    id: 'sample-identity-003',
+    centralId: 'CEN-42893',
+    displayName: 'Arjun Kumar',
+    email: 'arjun.kumar@example.com',
+    status: 'PENDING_ACTIVATION',
+    mfaEnabled: false,
+    createdAt: '2026-12-02T10:45:00.000Z',
+    isSample: true,
+    applicationAccess: [
+      {
+        applicationId: 'app-002',
+        name: 'ELVA People',
+        status: 'PENDING',
+        assignedDate: '04 Dec 2026',
+      },
+    ],
+  },
+];
+
+function mapIdentity(user) {
+  return {
+    id: user.id,
+    name: user.displayName || 'Unknown',
+    email: user.email,
+    centralId: user.centralId || `CEN-${user.id.substring(0, 5).toUpperCase()}`,
+    status: user.status === 'ACTIVE' ? 'Active' : user.status === 'PENDING_ACTIVATION' ? 'Pending' : 'Suspended',
+    mfa: user.mfaEnabled,
+    createdOn: new Date(user.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+    isSample: user.isSample === true,
+    rawData: user,
+  };
+}
 
 export default function IdentityDirectory({ setActiveTab, setSelectedIdentity }) {
   const [identities, setIdentities] = useState([]);
@@ -33,26 +116,51 @@ export default function IdentityDirectory({ setActiveTab, setSelectedIdentity })
           url += `&status=${backendStatus}`;
         }
 
-        const response = await fetch(url);
+        const showSampleIdentities = () => {
+          setIdentities(sampleIdentities.map(mapIdentity));
+          setTotalPages(1);
+          if (page !== 1) setPage(1);
+        };
+
+        let response;
+        try {
+          response = await fetch(url);
+        } catch (error) {
+          showSampleIdentities();
+          console.error("Failed to fetch identities", error);
+          return;
+        }
+
+        if (response.status === 403) {
+          showSampleIdentities();
+          return;
+        }
+        if (!response.ok) {
+          throw new Error(`Request failed with status ${response.status}`);
+        }
         const result = await response.json();
 
         if (result.success) {
-          const mappedData = result.data.content.map(user => ({
-            id: user.id,
-            name: user.displayName || 'Unknown',
-            email: user.email,
-            // Backend doesn't have centralId yet, so we generate a fake one from the UUID
-            centralId: `CEN-${user.id.substring(0, 5).toUpperCase()}`, 
-            status: user.status === 'ACTIVE' ? 'Active' : user.status === 'PENDING_ACTIVATION' ? 'Pending' : 'Suspended',
-            mfa: user.mfaEnabled,
-            createdOn: new Date(user.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-            rawData: user // Keep raw data for the details page
-          }));
+          const mappedData = result.data.content.map(mapIdentity);
+          const canShowSamples = mappedData.length === 0 &&
+            !search.trim() &&
+            statusFilter === 'All' &&
+            page === 1;
+          const displayedIdentities = canShowSamples
+            ? sampleIdentities.map(mapIdentity)
+            : mappedData;
           
-          setIdentities(mappedData);
-          setTotalPages(result.data.pagination?.totalPages || 1);
+          setIdentities(displayedIdentities);
+          setTotalPages(canShowSamples ? 1 : result.data.pagination?.totalPages || 1);
+        } else {
+          setIdentities((current) =>
+            current.some((identity) => identity.isSample) ? [] : current
+          );
         }
       } catch (error) {
+        setIdentities((current) =>
+          current.some((identity) => identity.isSample) ? [] : current
+        );
         console.error("Failed to fetch identities", error);
       } finally {
         setLoading(false);
@@ -70,8 +178,18 @@ export default function IdentityDirectory({ setActiveTab, setSelectedIdentity })
   const handleStatusChange = (event) => { setStatusFilter(event.target.value); setPage(1); };
   const handleMfaChange = (event) => { setMfaFilter(event.target.value); setPage(1); };
 
+  const isShowingSamples = identities.some((identity) => identity.isSample);
+  const filteredIdentities = isShowingSamples
+    ? identities.filter((identity) => {
+        const searchText = `${identity.name} ${identity.email} ${identity.centralId}`.toLowerCase();
+        const matchesSearch = searchText.includes(search.trim().toLowerCase());
+        const matchesStatus = statusFilter === 'All' || identity.status === statusFilter;
+        return matchesSearch && matchesStatus;
+      })
+    : identities;
+
   // Filter MFA on the frontend for the current page
-  const visibleIdentities = identities.filter(identity => {
+  const visibleIdentities = filteredIdentities.filter(identity => {
     if (mfaFilter === 'All') return true;
     return mfaFilter === 'Enabled' ? identity.mfa : !identity.mfa;
   });
@@ -90,6 +208,22 @@ export default function IdentityDirectory({ setActiveTab, setSelectedIdentity })
     const actionText = isActivating ? 'activate' : 'suspend';
     const confirmed = window.confirm(`Are you sure you want to ${actionText} ${name}?`);
     if (!confirmed) return;
+
+    const sampleIdentity = identities.find((identity) => identity.id === id && identity.isSample);
+    if (sampleIdentity) {
+      setIdentities((current) =>
+        current.map((identity) =>
+          identity.id === id
+            ? {
+                ...identity,
+                status: isActivating ? 'Active' : 'Suspended',
+                rawData: { ...identity.rawData, status: newStatus },
+              }
+            : identity
+        )
+      );
+      return;
+    }
 
     try {
       const response = await fetch(`http://localhost:8080/api/v1/identities/${id}/status`, {
@@ -159,6 +293,16 @@ export default function IdentityDirectory({ setActiveTab, setSelectedIdentity })
           </select>
         </div>
 
+        {identities.some((identity) => identity.isSample) && (
+          <div className="mx-5 mb-4 flex items-start gap-3 rounded-lg border border-blue-100 bg-blue-50/50 p-4 text-sm text-blue-900">
+            <Info size={18} className="mt-0.5 shrink-0 text-blue-600" />
+            <p>
+              <span className="font-semibold">Temporary demonstration records.</span>{' '}
+              These sample identities are not real backend identities; their actions are local to this UI.
+            </p>
+          </div>
+        )}
+
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="bg-[#F8FAFC] text-gray-600 border-y border-gray-200">
@@ -185,7 +329,13 @@ export default function IdentityDirectory({ setActiveTab, setSelectedIdentity })
                         <div className="w-9 h-9 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center font-semibold text-xs">
                           {identity.name.split(' ').map((part) => part[0]).slice(0, 2).join('')}
                         </div>
-                        <span className="font-medium text-gray-800">{identity.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleViewDetails(identity)}
+                          className="text-left font-medium text-gray-800 hover:text-blue-600"
+                        >
+                          {identity.name}
+                        </button>
                       </div>
                     </td>
                     <td className="px-5 py-4 text-gray-600">{identity.email}</td>

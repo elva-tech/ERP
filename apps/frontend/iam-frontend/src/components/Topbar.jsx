@@ -8,6 +8,7 @@ export default function Topbar({ activeTab, onLogout, loggingOut }) {
       case 'auth': return 'Authentication & Security';
       case 'create': return 'Create / Invite';
       case 'directory': return 'Identity Directory';
+      case 'applications': return 'Applications';
       case 'sessions': return 'Sessions';
       case 'audit': return 'Security Audit';
       case 'details': return 'Identity Details';

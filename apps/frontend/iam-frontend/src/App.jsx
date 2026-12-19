@@ -8,6 +8,7 @@ import Audit from './pages/Audit/Audit';
 import Dashboard from './pages/Dashboard/Dashboard';
 import IdentityDirectory from './pages/IdentityDirectory/IdentityDirectory';
 import IdentityDetails from './pages/IdentityDetails/IdentityDetails';
+import Applications from './pages/Applications/Applications';
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [selectedIdentity, setSelectedIdentity] = useState(null);
@@ -17,6 +18,7 @@ export default function App() {
       {activeTab === 'auth' && <Authentication />}
       {activeTab === 'sessions' && <Sessions />}
       {activeTab === 'audit' && <Audit />}
+      {activeTab === 'applications' && <Applications />}
       {activeTab === 'dashboard' && <Dashboard setActiveTab={setActiveTab} />}
       {activeTab === 'directory' && (
         <IdentityDirectory

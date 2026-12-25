@@ -1,4 +1,16 @@
 const API_BASE_URL = '/api/v1';
+
+// Fired when the backend says the session is gone (401) on a normal request.
+export const SESSION_EXPIRED_EVENT = 'iam:session-expired';
+
+// Login, MFA and logout answer 401 for their own reasons (wrong password, no session to end).
+const AUTH_ENDPOINT_PREFIXES = ['/admin/auth/', '/auth/'];
+
+export function onSessionExpired(handler) {
+  window.addEventListener(SESSION_EXPIRED_EVENT, handler);
+  return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handler);
+}
+
 export async function getCsrfToken() {
   const response = await fetch(`${API_BASE_URL}/auth/csrf`, {
     method: 'GET',
@@ -25,13 +37,17 @@ export async function secureRequest(endpoint, options = {}) {
   if (options.body) {
     headers.set('Content-Type', 'application/json');
   }
-  return fetch(`${API_BASE_URL}${endpoint}`, {
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
     method,
     headers,
     credentials: 'include',
     cache: 'no-store',
   });
+  if (response.status === 401 && !AUTH_ENDPOINT_PREFIXES.some((prefix) => endpoint.startsWith(prefix))) {
+    window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
+  }
+  return response;
 }
 async function authenticationRequest(endpoint, payload) {
   const response = await secureRequest(endpoint, {

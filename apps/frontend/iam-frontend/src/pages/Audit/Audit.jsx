@@ -1,34 +1,21 @@
+import { useEffect, useState, useCallback } from 'react';
+import { ChevronDown, RefreshCw } from 'lucide-react';
+import { secureRequest } from '../../services/adminAuthApi';
 
-import { useMemo, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
-const PAGE_SIZE = 4;
-function daysAgo(days) {
-  const date = new Date();
-  date.setDate(date.getDate() - days);
-  return date.toISOString();
-}
-const DUMMY_AUDIT_LOGS = [
-  { id: 'AUD-001', occurredAt: daysAgo(1), eventType: 'USER_LOGIN', actorUserId: 'alex.morgan@elva.com', outcome: 'SUCCESS' },
-  { id: 'AUD-002', occurredAt: daysAgo(2), eventType: 'USER_LOGIN_FAILED', actorUserId: 'sarah.johnson@elva.com', outcome: 'FAILURE' },
-  { id: 'AUD-003', occurredAt: daysAgo(3), eventType: 'MFA_ENROLLED', actorUserId: 'david.wilson@elva.com', outcome: 'SUCCESS' },
-  { id: 'AUD-004', occurredAt: daysAgo(5), eventType: 'PASSWORD_CHANGED', actorUserId: 'emma.davis@elva.com', outcome: 'SUCCESS' },
-  { id: 'AUD-005', occurredAt: daysAgo(8), eventType: 'SESSION_TERMINATED', actorUserId: 'james.brown@elva.com', outcome: 'SUCCESS' },
-  { id: 'AUD-006', occurredAt: daysAgo(12), eventType: 'MFA_VERIFICATION_FAILED', actorUserId: 'olivia.taylor@elva.com', outcome: 'FAILURE' },
-  { id: 'AUD-007', occurredAt: daysAgo(18), eventType: 'USER_LOGOUT', actorUserId: 'alex.morgan@elva.com', outcome: 'SUCCESS' },
-  { id: 'AUD-008', occurredAt: daysAgo(25), eventType: 'ACCOUNT_LOCKED', actorUserId: 'sarah.johnson@elva.com', outcome: 'BLOCKED' },
-  { id: 'AUD-009', occurredAt: daysAgo(45), eventType: 'USER_LOGIN', actorUserId: 'david.wilson@elva.com', outcome: 'SUCCESS' },
-  { id: 'AUD-010', occurredAt: daysAgo(65), eventType: 'PASSWORD_RESET', actorUserId: 'emma.davis@elva.com', outcome: 'SUCCESS' },
-  { id: 'AUD-011', occurredAt: daysAgo(100), eventType: 'MFA_ENROLLED', actorUserId: 'james.brown@elva.com', outcome: 'SUCCESS' },
-  { id: 'AUD-012', occurredAt: daysAgo(145), eventType: 'USER_LOGIN_FAILED', actorUserId: 'olivia.taylor@elva.com', outcome: 'FAILURE' },
-  { id: 'AUD-013', occurredAt: daysAgo(200), eventType: 'SESSION_TERMINATED', actorUserId: 'alex.morgan@elva.com', outcome: 'SUCCESS' },
-  { id: 'AUD-014', occurredAt: daysAgo(280), eventType: 'PASSWORD_CHANGED', actorUserId: 'sarah.johnson@elva.com', outcome: 'SUCCESS' },
-  { id: 'AUD-015', occurredAt: daysAgo(400), eventType: 'USER_LOGIN', actorUserId: 'david.wilson@elva.com', outcome: 'SUCCESS' },
-];
+const PAGE_SIZE = 10;
+
+const readJson = async (response) => {
+  const text = await response.text();
+  if (!text) return {};
+  try { return JSON.parse(text); } catch { return { message: text }; }
+};
+
 function formatDate(value) {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
   return date.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -37,12 +24,17 @@ function formatDate(value) {
     hour12: true,
   });
 }
+
 function formatLabel(value) {
   if (!value) return 'Unknown';
-  return value.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return String(value)
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
+
 function getResult(outcome) {
-  switch (outcome) {
+  switch (String(outcome || '').toUpperCase()) {
     case 'SUCCESS':
       return 'Success';
     case 'FAILURE':
@@ -54,8 +46,9 @@ function getResult(outcome) {
       return formatLabel(outcome);
   }
 }
+
 function getResultStyle(outcome) {
-  switch (outcome) {
+  switch (String(outcome || '').toUpperCase()) {
     case 'SUCCESS':
       return { badge: 'bg-green-50 text-green-700 border-green-200', dot: 'bg-green-500' };
     case 'FAILURE':
@@ -67,81 +60,170 @@ function getResultStyle(outcome) {
       return { badge: 'bg-gray-50 text-gray-700 border-gray-200', dot: 'bg-gray-500' };
   }
 }
+
 export default function Audit() {
   const [dateRange, setDateRange] = useState('30');
   const [page, setPage] = useState(0);
-  const filteredLogs = useMemo(() => {
-    const cutoff = Date.now() - Number(dateRange) * 86400000;
-    return DUMMY_AUDIT_LOGS
-      .filter((log) => new Date(log.occurredAt).getTime() >= cutoff)
-      .sort((a, b) => new Date(b.occurredAt) - new Date(a.occurredAt));
-  }, [dateRange]);
-  const totalElements = filteredLogs.length;
-  const totalPages = Math.ceil(totalElements / PAGE_SIZE);
-  const logs = filteredLogs.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  const start = totalElements === 0 ? 0 : page * PAGE_SIZE + 1;
-  const end = Math.min((page + 1) * PAGE_SIZE, totalElements);
+  const [logs, setLogs] = useState([]);
+  const [totalElements, setTotalElements] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const loadLogs = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const response = await secureRequest(
+        `/audit-logs?page=${page}&size=${PAGE_SIZE}&days=${dateRange}`,
+        { method: 'GET' }
+      );
+      const result = await readJson(response);
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || `Failed to load audit logs (${response.status})`);
+      }
+
+      const raw = result.data;
+      let list = [];
+      if (Array.isArray(raw)) {
+        list = raw;
+        setTotalElements(raw.length);
+        setTotalPages(Math.max(1, Math.ceil(raw.length / PAGE_SIZE)));
+      } else if (raw) {
+        list = raw.content || raw.logs || raw.items || [];
+        const total = raw.totalElements ?? raw.pagination?.totalElements ?? list.length;
+        const pages = raw.totalPages ?? raw.pagination?.totalPages ?? Math.max(1, Math.ceil(total / PAGE_SIZE));
+        setTotalElements(total);
+        setTotalPages(pages);
+      }
+
+      setLogs(list);
+    } catch (err) {
+      setError(err.message || 'Unable to load audit logs.');
+      setLogs([]);
+      setTotalElements(0);
+      setTotalPages(1);
+    } finally {
+      setLoading(false);
+    }
+  }, [page, dateRange]);
+
+  useEffect(() => {
+    loadLogs();
+  }, [loadLogs]);
+
   function handleDateRangeChange(event) {
     setDateRange(event.target.value);
     setPage(0);
   }
+
+  const start = totalElements === 0 ? 0 : page * PAGE_SIZE + 1;
+  const end = Math.min((page + 1) * PAGE_SIZE, totalElements);
+
   return (
-    <div className="max-w-[1100px] bg-white rounded-xl shadow-sm border border-gray-100">
+    <div className="max-w-[1200px] bg-white rounded-xl shadow-sm border border-gray-100">
       <div className="p-6 border-b border-gray-100 flex justify-between items-center">
         <div>
           <h2 className="text-xl font-bold text-gray-800">Security Audit Logs</h2>
           <p className="text-sm text-gray-500 mt-1">Track identity and security events</p>
         </div>
-        <div className="relative">
-          <select
-            aria-label="Audit date range"
-            value={dateRange}
-            onChange={handleDateRangeChange}
-            className="appearance-none bg-white border border-gray-300 text-gray-700 py-2 pl-4 pr-10 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent cursor-pointer text-sm font-medium shadow-sm hover:bg-gray-50 transition-colors"
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={loadLogs}
+            className="p-2 border border-gray-200 rounded-lg hover:bg-gray-50"
+            title="Refresh"
           >
-            <option value="30">Last 30 Days</option>
-            <option value="90">Last 3 Months</option>
-            <option value="180">Last 6 Months</option>
-            <option value="365">Last 1 Year</option>
-          </select>
-          <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
-            <ChevronDown size={16} />
+            <RefreshCw size={16} />
+          </button>
+          <div className="relative">
+            <select
+              aria-label="Audit date range"
+              value={dateRange}
+              onChange={handleDateRangeChange}
+              className="appearance-none bg-white border border-gray-300 text-gray-700 py-2 pl-4 pr-10 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium shadow-sm"
+            >
+              <option value="30">Last 30 Days</option>
+              <option value="90">Last 3 Months</option>
+              <option value="180">Last 6 Months</option>
+              <option value="365">Last 1 Year</option>
+            </select>
+            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
+              <ChevronDown size={16} />
+            </div>
           </div>
         </div>
       </div>
+
+      {error && (
+        <div className="mx-6 mt-4 p-3 bg-red-50 text-red-700 rounded-lg text-sm flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={loadLogs} className="underline">Retry</button>
+        </div>
+      )}
+
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-gray-50 border-b border-gray-100">
-              <th className="px-6 py-4 text-sm font-semibold text-gray-600" aria-sort="descending">
-                <div className="flex items-center gap-1">Date &amp; Time <ChevronDown size={14} /></div>
+              <th className="px-6 py-4 text-sm font-semibold text-gray-600">
+                <div className="flex items-center gap-1">
+                  Login / Event Time <ChevronDown size={14} />
+                </div>
               </th>
               <th className="px-6 py-4 text-sm font-semibold text-gray-600">Event</th>
               <th className="px-6 py-4 text-sm font-semibold text-gray-600">User</th>
+              {/* NEW extra column for Logout Time */}
               <th className="px-6 py-4 text-sm font-semibold text-gray-600">Result</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {logs.length === 0 ? (
+            {loading ? (
               <tr>
-                <td colSpan={4} className="px-6 py-10 text-center text-sm text-gray-500">
+                <td colSpan={5} className="px-6 py-10 text-center text-sm text-gray-500">
+                  Loading audit logs...
+                </td>
+              </tr>
+            ) : logs.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-6 py-10 text-center text-sm text-gray-500">
                   No audit logs found for the selected date range.
                 </td>
               </tr>
             ) : (
               logs.map((log) => {
-                const style = getResultStyle(log.outcome);
+                const eventType = log.eventType || log.event_type || '';
+                const outcome = log.outcome || log.result || 'SUCCESS';
+                const occurredAt = log.occurredAt || log.occurred_at || log.timestamp || log.createdAt;
+                const actor = log.actorUserId || log.actor_user_id || log.userEmail || log.email || 'Not recorded';
+                const style = getResultStyle(outcome);
+
+                // Logout timestamp: prefer explicit logoutAt/revokedAt, else for logout events use occurredAt
+                const logoutAt =
+                  log.logoutAt ||
+                  log.logout_at ||
+                  log.revokedAt ||
+                  log.revoked_at ||
+                  (String(eventType).toUpperCase().includes('LOGOUT') ||
+                  String(eventType).toUpperCase().includes('SESSION_TERMINATED')
+                    ? occurredAt
+                    : null);
+
                 return (
-                  <tr key={log.id} className="hover:bg-gray-50/50 transition-colors">
-                    <td className="px-6 py-4 text-sm text-gray-600">{formatDate(log.occurredAt)}</td>
-                    <td className="px-6 py-4 text-sm font-medium text-gray-800">{formatLabel(log.eventType)}</td>
+                  <tr key={log.id || `${actor}-${occurredAt}`} className="hover:bg-gray-50/50 transition-colors">
+                    <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">
+                      {formatDate(occurredAt)}
+                    </td>
+                    <td className="px-6 py-4 text-sm font-medium text-gray-800">
+                      {formatLabel(eventType)}
+                    </td>
                     <td className="px-6 py-4 text-sm text-gray-600">
-                      <span title={log.actorUserId}>{log.actorUserId || 'Not recorded'}</span>
+                      <span title={actor}>{actor}</span>
                     </td>
                     <td className="px-6 py-4">
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${style.badge}`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
-                        {getResult(log.outcome)}
+                        {getResult(outcome)}
                       </span>
                     </td>
                   </tr>
@@ -151,8 +233,11 @@ export default function Audit() {
           </tbody>
         </table>
       </div>
+
       <div className="p-4 border-t border-gray-100 flex justify-end items-center gap-2">
-        <span className="text-sm text-gray-500 mr-4">{start}-{end} of {totalElements}</span>
+        <span className="text-sm text-gray-500 mr-4">
+          {start}-{end} of {totalElements}
+        </span>
         <button
           aria-label="Previous page"
           disabled={page === 0}
@@ -161,7 +246,9 @@ export default function Audit() {
         >
           &lt;
         </button>
-        <span className="px-3 py-1 bg-[#0F172A] text-white rounded text-sm font-medium">{page + 1}</span>
+        <span className="px-3 py-1 bg-[#0F172A] text-white rounded text-sm font-medium">
+          {page + 1}
+        </span>
         <button
           aria-label="Next page"
           disabled={page + 1 >= totalPages}

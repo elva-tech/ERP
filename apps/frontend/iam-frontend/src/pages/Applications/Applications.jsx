@@ -235,7 +235,7 @@ function ApplicationForm({ application, onCancel, onSave }) {
               Redirect URI(s) <span className="text-red-500">*</span>
             </label>
             <input name="redirectUris" required value={formData.redirectUris} onChange={handleChange}
-              placeholder="http://localhost:5173/ or https://erp.elva.com/callback (comma separated)"
+              placeholder={`${import.meta.env.VITE_FRONTEND_URL || 'http://localhost:5173'}/ or https://erp.elva.com/callback (comma separated)`}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
           </div>
 

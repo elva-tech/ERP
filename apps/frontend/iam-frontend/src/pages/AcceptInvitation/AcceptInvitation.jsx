@@ -96,24 +96,15 @@ export default function AcceptInvitation() {
   if (step === 3) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="bg-white p-8 rounded-xl shadow-md max-w-md w-full text-center">
+        <div className="bg-white p-8 rounded-xl shadow-md max-w400 w-full text-center">
           <ShieldCheck className="mx-auto text-green-500 mb-4" size={48} />
           <h2 className="text-2xl font-bold text-gray-800 mb-2">Account Activated!</h2>
           <p className="text-gray-600 mb-2">
-            Your password has been set successfully. You can now log in.
+            Your password has been set successfully.
           </p>
-          <p className="text-sm text-gray-500 mb-6">
-            MFA Status:{' '}
-            <span className="font-semibold text-gray-700">
-              {mfaEnabled ? 'Enabled' : 'Not Set'}
-            </span>
+          <p className="text-sm text-gray-500">
+            MFA Status: <span className="font-semibold text-gray-700">{mfaEnabled ? 'Enabled' : 'Not Set'}</span>
           </p>
-          <a
-            href="/"
-            className="bg-[#0F172A] text-white px-6 py-2 rounded-lg font-medium hover:opacity-90"
-          >
-            Go to Login
-          </a>
         </div>
       </div>
     );

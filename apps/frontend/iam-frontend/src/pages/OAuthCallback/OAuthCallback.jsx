@@ -1,15 +1,21 @@
 import { useEffect, useState } from 'react';
 
-const CLIENT_ID = 'baf2ef0c-8f2d-4694-ae42-13fdcc93fa39';
-const CLIENT_SECRET = 'Admin@123'; // demo only — production never in browser
-const REDIRECT_URI = 'http://localhost:5173/';
+const BACKEND = import.meta.env.VITE_BACKEND_URL;
+const CLIENT_ID = import.meta.env.VITE_IAM_CLIENT_ID;
+const CLIENT_SECRET = import.meta.env.VITE_IAM_CLIENT_SECRET || '';
+const REDIRECT_URI = `${import.meta.env.VITE_FRONTEND_URL}/`;
+const TOKEN_URL = `${BACKEND}/oauth2/token`;
+const USERINFO_URL = `${BACKEND}/userinfo`;
 
 function decodeJwtPayload(token) {
   try {
     const part = token.split('.')[1];
     const base64 = part.replace(/-/g, '+').replace(/_/g, '/');
     const json = decodeURIComponent(
-      atob(base64).split('').map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('')
+      atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
     );
     return JSON.parse(json);
   } catch { return {}; }
@@ -59,17 +65,14 @@ export default function OAuthCallback() {
           code_verifier: verifier,
         });
 
-        const basic = btoa(`${CLIENT_ID}:${CLIENT_SECRET}`);
+        const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+        if (CLIENT_SECRET) {
+          headers.Authorization = `Basic ${btoa(`${CLIENT_ID}:${CLIENT_SECRET}`)}`;
+        } else {
+          body.set('client_id', CLIENT_ID);
+        }
 
-        const tokenRes = await fetch('/oauth2/token', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            Authorization: `Basic ${basic}`,
-          },
-          body,
-        });
-
+        const tokenRes = await fetch(TOKEN_URL, { method: 'POST', headers, body });
         const tokenJson = await tokenRes.json().catch(() => ({}));
         if (!tokenRes.ok || tokenJson.error) {
           throw new Error(tokenJson.error_description || tokenJson.error || 'Token exchange failed');
@@ -77,12 +80,11 @@ export default function OAuthCallback() {
 
         const accessToken = tokenJson.access_token;
         const idToken = tokenJson.id_token;
-
         let profile = idToken ? decodeJwtPayload(idToken) : {};
 
         if (accessToken) {
           try {
-            const infoRes = await fetch('/userinfo', {
+            const infoRes = await fetch(USERINFO_URL, {
               headers: { Authorization: `Bearer ${accessToken}` },
             });
             if (infoRes.ok) {

@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 
-const IAM_AUTHORIZE_URL = 'http://localhost:8080/oauth2/authorize';
-const CLIENT_ID = 'baf2ef0c-8f2d-4694-ae42-13fdcc93fa39';
-const REDIRECT_URI = 'http://localhost:5173/';
-const SCOPE = 'openid profile email';
+const BACKEND = import.meta.env.VITE_BACKEND_URL;
+const IAM_AUTHORIZE_URL = `${BACKEND}/oauth2/authorize`;
+const CLIENT_ID = import.meta.env.VITE_IAM_CLIENT_ID;
+const REDIRECT_URI = `${import.meta.env.VITE_FRONTEND_URL}/`;
+const SCOPE = import.meta.env.VITE_IAM_SCOPE || 'openid profile email';
 
 function base64Url(bytes) {
   let binary = '';
@@ -26,6 +27,7 @@ async function generatePkce() {
 export default function ErpLogin() {
   useEffect(() => {
     let cancelled = false;
+
     async function redirectToIam() {
       const { verifier, challenge } = await generatePkce();
       if (cancelled) return;
@@ -46,6 +48,7 @@ export default function ErpLogin() {
 
       window.location.replace(`${IAM_AUTHORIZE_URL}?${params.toString()}`);
     }
+
     redirectToIam();
     return () => { cancelled = true; };
   }, []);

@@ -1,5 +1,4 @@
-const API_BASE_URL = '/api/v1';
-
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 // Fired when the backend says the session is gone (401) on a normal request.
 export const SESSION_EXPIRED_EVENT = 'iam:session-expired';
 

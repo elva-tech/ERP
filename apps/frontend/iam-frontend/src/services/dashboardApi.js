@@ -1,25 +1,36 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+import { secureRequest } from './adminAuthApi';
+
+async function requestJson(endpoint, options = {}) {
+  const response = await secureRequest(endpoint, options);
+  const result = await response.json().catch(() => null);
+
+  if (!response.ok || (result && result.success === false)) {
+    throw new Error(result?.message || `Request failed (${response.status})`);
+  }
+
+  return result?.data ?? result;
+}
 
 export async function getDashboardSummary() {
-  const response = await fetch(`${API_BASE_URL}/security/monitoring/summary`, {
-    method: 'GET',
-    credentials: 'include',
-    headers: { Accept: 'application/json' },
-  });
-  // ...
+  return requestJson('/security/monitoring/summary', { method: 'GET' });
 }
-export function getMonitoringSummary(signal) {
-  return fetchDashboardData('/security/monitoring/summary', signal);
+
+export async function getMonitoringSummary(signal) {
+  return requestJson('/security/monitoring/summary', { method: 'GET', signal });
 }
-export function getRecentAuditEvents(signal) {
-  return fetchDashboardData('/audit-logs?page=0&size=5', signal);
+
+export async function getRecentAuditEvents(signal) {
+  return requestJson('/audit-logs?page=0&size=5', { method: 'GET', signal });
 }
-export function getAuditEventDetails(eventId, signal) {
-  return fetchDashboardData(`/audit-logs/${encodeURIComponent(eventId)}`, signal);
+
+export async function getAuditEventDetails(eventId, signal) {
+  return requestJson(`/audit-logs/${encodeURIComponent(eventId)}`, { method: 'GET', signal });
 }
-export function getOpenSecurityAlerts(signal) {
-  return fetchDashboardData('/security/alerts?page=0&size=5&status=OPEN', signal);
+
+export async function getOpenSecurityAlerts(signal) {
+  return requestJson('/security/alerts?page=0&size=5&status=OPEN', { method: 'GET', signal });
 }
-export function getSecurityAlertDetails(alertId, signal) {
-  return fetchDashboardData(`/security/alerts/${encodeURIComponent(alertId)}`, signal);
+
+export async function getSecurityAlertDetails(alertId, signal) {
+  return requestJson(`/security/alerts/${encodeURIComponent(alertId)}`, { method: 'GET', signal });
 }

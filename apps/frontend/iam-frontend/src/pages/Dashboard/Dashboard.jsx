@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from 'react';
-import { Users, UserCheck, Clock3, UserX, ShieldCheck, ShieldAlert, ArrowRight, RefreshCw, AlertTriangle, LockKeyhole, Fingerprint, Activity, X, Eye } from 'lucide-react';
 import { getMonitoringSummary, getRecentAuditEvents, getAuditEventDetails, getOpenSecurityAlerts, getSecurityAlertDetails } from '../../services/dashboardApi';
+import { Users, UserCheck, Clock3, UserX, ShieldCheck, ShieldAlert, ArrowRight, RefreshCw, AlertTriangle, LockKeyhole, Fingerprint, Activity, X, Eye } from 'lucide-react';
 export default function Dashboard({ setActiveTab }) {
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);

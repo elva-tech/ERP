@@ -1,21 +1,12 @@
-const API_BASE_URL = '/api/v1';
-async function fetchDashboardData(endpoint, signal) {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+
+export async function getDashboardSummary() {
+  const response = await fetch(`${API_BASE_URL}/security/monitoring/summary`, {
     method: 'GET',
-    headers: {
-      Accept: 'application/json',
-    },
     credentials: 'include',
-    signal,
+    headers: { Accept: 'application/json' },
   });
-  if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`);
-  }
-  const result = await response.json();
-  if (!result.success || result.data == null) {
-    throw new Error(result.message || 'Failed to retrieve dashboard data');
-  }
-  return result.data;
+  // ...
 }
 export function getMonitoringSummary(signal) {
   return fetchDashboardData('/security/monitoring/summary', signal);

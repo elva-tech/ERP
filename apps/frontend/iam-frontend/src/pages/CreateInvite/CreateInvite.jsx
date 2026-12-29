@@ -198,6 +198,10 @@ export default function CreateInvite({ setActiveTab }) {
       setSubmitError('Please enter a valid email address.');
       return;
     }
+    if (formData.userType === 'APPLICATION_USER' && selectedAppIds.length === 0) {
+      setSubmitError('Select at least one application for an Application User.');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -269,7 +273,7 @@ export default function CreateInvite({ setActiveTab }) {
       setLoading(false);
     }
   };
-
+  
   const handleRetry = async () => {
     if (!createdIdentityId) return;
     setSubmitError('');

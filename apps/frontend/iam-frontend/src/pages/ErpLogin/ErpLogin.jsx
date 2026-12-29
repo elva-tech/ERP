@@ -45,7 +45,10 @@ export default function ErpLogin() {
         code_challenge: challenge,
         code_challenge_method: 'S256',
       });
-
+      await fetch(
+        `${import.meta.env.VITE_BACKEND_URL}/api/v1/auth/clear-session`,
+        { method: 'POST', credentials: 'include' }
+      ).catch(() => {});
       window.location.replace(`${IAM_AUTHORIZE_URL}?${params.toString()}`);
     }
 

@@ -97,7 +97,28 @@ export default function AcceptInvitation() {
     const isCentralAdmin =
       String(userData?.userType || '').toUpperCase() === 'CENTRAL_ADMIN';
 
-    const goToLogin = () => {
+    
+    //const goToLogin = () => {
+      //if (isCentralAdmin) {
+        //window.location.href = '/';
+      //} else {
+        //window.location.href = '/erp-login';
+      //}
+    //};
+
+    const goToLogin = async () => {
+      try {
+        await fetch(
+          `${import.meta.env.VITE_BACKEND_URL || ''}/api/v1/auth/clear-session`,
+          {
+            method: 'POST',
+            credentials: 'include',
+          }
+        );
+      } catch (err) {
+        // ignore clear-session errors so navigation still works
+      }
+
       if (isCentralAdmin) {
         window.location.href = '/';
       } else {

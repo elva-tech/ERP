@@ -8,7 +8,7 @@ export default function AcceptInvitation() {
   const [userData, setUserData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
-
+  const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [mfaEnabled, setMfaEnabled] = useState(false);
@@ -26,7 +26,7 @@ export default function AcceptInvitation() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/v1/invitations/validate', {
+      const res = await fetch(`${API_BASE_URL}/invitations/validate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token }),
@@ -58,7 +58,7 @@ export default function AcceptInvitation() {
     setError(null);
 
     try {
-      const res = await fetch('/api/v1/invitations/accept', {
+      const res = await fetch(`${API_BASE_URL}/invitations/accept`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token, password, confirmPassword, mfaEnabled }),
@@ -109,7 +109,7 @@ export default function AcceptInvitation() {
     const goToLogin = async () => {
       try {
         await fetch(
-          `${import.meta.env.VITE_BACKEND_URL || ''}/api/v1/auth/clear-session`,
+          `${API_BASE_URL}/auth/clear-session`,
           {
             method: 'POST',
             credentials: 'include',

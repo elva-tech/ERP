@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 const BACKEND = import.meta.env.VITE_BACKEND_URL;
 const IAM_AUTHORIZE_URL = `${BACKEND}/oauth2/authorize`;
 const CLIENT_ID = import.meta.env.VITE_IAM_CLIENT_ID;
-const REDIRECT_URI = `${import.meta.env.VITE_FRONTEND_URL}/`;
+const REDIRECT_URI = 'https://elvatech.in';
 const SCOPE = import.meta.env.VITE_IAM_SCOPE || 'openid profile email';
 
 function base64Url(bytes) {
